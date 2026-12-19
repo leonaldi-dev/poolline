@@ -24,10 +24,12 @@ public class OverlayService extends Service {
     private LineOverlayView overlayView;
     private LinearLayout controlBar;
     private WindowManager.LayoutParams barParams;
-    private TextView btnHide, btnLock, btnTheme, btnSet, btnClose;
+    private TextView btnHide, btnLock, btnTheme, btnSet, btnEye, eyeBubble;
+    private WindowManager.LayoutParams eyeParams;
 
     private boolean isHidden = false;
     private boolean isTableLocked = false;
+    private boolean isAllHidden = false;
 
     private int barStartX, barStartY;
     private float touchStartX, touchStartY;
@@ -82,12 +84,13 @@ public class OverlayService extends Service {
         btnLock = makeBtn("🔓");
         btnTheme = makeBtn("🎨");
         btnSet = makeBtn("⚙");
-        btnClose = makeBtn("✕");
+        btnEye = makeBtn("👁");
 
         btnHide.setOnClickListener(v -> {
             isHidden = !isHidden;
             btnHide.setText(isHidden ? "S" : "H");
             overlayView.setHidden(isHidden);
+            syncControlButtons();
             syncHandles();
         });
 
@@ -107,13 +110,13 @@ public class OverlayService extends Service {
             startActivity(i);
         });
 
-        btnClose.setOnClickListener(v -> stopSelf());
+        btnEye.setOnClickListener(v -> setAllHidden(true));
 
         controlBar.addView(btnHide);
         controlBar.addView(btnLock);
         controlBar.addView(btnTheme);
         controlBar.addView(btnSet);
-        controlBar.addView(btnClose);
+        controlBar.addView(btnEye);
 
         barParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -149,12 +152,50 @@ public class OverlayService extends Service {
 
         wm.addView(controlBar, barParams);
 
+        eyeBubble = new TextView(this);
+        eyeBubble.setText("👁");
+        eyeBubble.setTextColor(Color.WHITE);
+        eyeBubble.setTextSize(16f);
+        eyeBubble.setGravity(Gravity.CENTER);
+        eyeBubble.setBackgroundColor(Color.argb(190, 20, 24, 32));
+        eyeBubble.setPadding(24, 14, 24, 14);
+        eyeBubble.setVisibility(View.GONE);
+        eyeBubble.setOnClickListener(v -> setAllHidden(false));
+
+        eyeParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+        );
+        eyeParams.gravity = Gravity.TOP | Gravity.START;
+        eyeParams.x = 24;
+        eyeParams.y = 40;
+        wm.addView(eyeBubble, eyeParams);
+
         IntentFilter filter = new IntentFilter(MainActivity.ACTION_RELOAD);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(reloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
             registerReceiver(reloadReceiver, filter);
         }
+    }
+
+    private void setAllHidden(boolean hideAll) {
+        isAllHidden = hideAll;
+        overlayView.setHidden(hideAll || isHidden);
+        controlBar.setVisibility(hideAll ? View.GONE : View.VISIBLE);
+        eyeBubble.setVisibility(hideAll ? View.VISIBLE : View.GONE);
+        syncHandles();
+    }
+
+    private void syncControlButtons() {
+        int extraVis = isHidden ? View.GONE : View.VISIBLE;
+        btnLock.setVisibility(extraVis);
+        btnTheme.setVisibility(extraVis);
+        btnSet.setVisibility(extraVis);
     }
 
     private void addHandle(final int id) {
@@ -180,11 +221,14 @@ public class OverlayService extends Service {
                 sy[id] = overlayView.py(id);
             } else if (a == MotionEvent.ACTION_MOVE) {
                 float s = overlayView.getSens();
-                overlayView.moveTo(id,
-                        sx[id] + (ev.getRawX() - downX) * s,
-                        sy[id] + (ev.getRawY() - downY) * s);
-                syncHandles();
+                float nx = sx[id] + (ev.getRawX() - downX) * s;
+                float ny = sy[id] + (ev.getRawY() - downY) * s;
+                overlayView.moveTo(id, nx, ny);
+                hp[id].x = (int) (nx - HS / 2f);
+                hp[id].y = (int) (ny - HS / 2f);
+                try { wm.updateViewLayout(hv[id], hp[id]); } catch (Exception ignored) {}
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                syncHandles();
                 overlayView.saveMapping();
             }
             return true;
@@ -195,13 +239,15 @@ public class OverlayService extends Service {
     private void syncHandles() {
         for (int id = 1; id <= 4; id++) {
             if (hv[id] == null) continue;
-            boolean show = !isHidden && (id <= 2 || !isTableLocked);
+            boolean show = !isAllHidden && !isHidden && (id <= 2 || !isTableLocked);
             hv[id].setVisibility(show ? View.VISIBLE : View.GONE);
-            hp[id].x = (int) (overlayView.px(id) - HS / 2f);
-            hp[id].y = (int) (overlayView.py(id) - HS / 2f);
-            try {
-                wm.updateViewLayout(hv[id], hp[id]);
-            } catch (Exception ignored) {}
+            if (show) {
+                hp[id].x = (int) (overlayView.px(id) - HS / 2f);
+                hp[id].y = (int) (overlayView.py(id) - HS / 2f);
+                try {
+                    wm.updateViewLayout(hv[id], hp[id]);
+                } catch (Exception ignored) {}
+            }
         }
     }
 
@@ -226,7 +272,7 @@ public class OverlayService extends Service {
         }
         Notification notification = new Notification.Builder(this, channelId)
                 .setContentTitle("Pool Line Overlay Aktif")
-                .setContentText("Mapping tersimpan otomatis saat dilepas")
+                .setContentText("Jarak aman ban aktif, 👁 sembunyikan semua")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
@@ -240,6 +286,7 @@ public class OverlayService extends Service {
         for (View h : hv) if (h != null) try { wm.removeView(h); } catch (Exception ignored) {}
         try { if (overlayView != null && wm != null) wm.removeView(overlayView); } catch (Exception ignored) {}
         try { if (controlBar != null && wm != null) wm.removeView(controlBar); } catch (Exception ignored) {}
+        try { if (eyeBubble != null && wm != null) wm.removeView(eyeBubble); } catch (Exception ignored) {}
     }
 
     @Override
