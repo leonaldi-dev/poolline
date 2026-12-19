@@ -24,7 +24,7 @@ public class OverlayService extends Service {
     private LineOverlayView overlayView;
     private LinearLayout controlBar;
     private WindowManager.LayoutParams barParams;
-    private TextView btnHide, btnLock, btnTheme, btnSet, btnEye, eyeBubble;
+    private TextView btnHide, btnLock, btnTheme, btnEye, eyeBubble;
     private WindowManager.LayoutParams eyeParams;
 
     private boolean isHidden = false;
@@ -83,7 +83,6 @@ public class OverlayService extends Service {
         btnHide = makeBtn("H");
         btnLock = makeBtn("🔓");
         btnTheme = makeBtn("🎨");
-        btnSet = makeBtn("⚙");
         btnEye = makeBtn("👁");
 
         btnHide.setOnClickListener(v -> {
@@ -103,19 +102,11 @@ public class OverlayService extends Service {
 
         btnTheme.setOnClickListener(v -> overlayView.cycleTheme());
 
-        btnSet.setOnClickListener(v -> {
-            overlayView.saveMapping();
-            Intent i = new Intent(this, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        });
-
         btnEye.setOnClickListener(v -> setAllHidden(true));
 
         controlBar.addView(btnHide);
         controlBar.addView(btnLock);
         controlBar.addView(btnTheme);
-        controlBar.addView(btnSet);
         controlBar.addView(btnEye);
 
         barParams = new WindowManager.LayoutParams(
@@ -195,7 +186,6 @@ public class OverlayService extends Service {
         int extraVis = isHidden ? View.GONE : View.VISIBLE;
         btnLock.setVisibility(extraVis);
         btnTheme.setVisibility(extraVis);
-        btnSet.setVisibility(extraVis);
     }
 
     private void addHandle(final int id) {
@@ -224,9 +214,6 @@ public class OverlayService extends Service {
                 float nx = sx[id] + (ev.getRawX() - downX) * s;
                 float ny = sy[id] + (ev.getRawY() - downY) * s;
                 overlayView.moveTo(id, nx, ny);
-                hp[id].x = (int) (nx - HS / 2f);
-                hp[id].y = (int) (ny - HS / 2f);
-                try { wm.updateViewLayout(hv[id], hp[id]); } catch (Exception ignored) {}
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                 syncHandles();
                 overlayView.saveMapping();
@@ -272,7 +259,7 @@ public class OverlayService extends Service {
         }
         Notification notification = new Notification.Builder(this, channelId)
                 .setContentTitle("Pool Line Overlay Aktif")
-                .setContentText("Jarak aman ban aktif, 👁 sembunyikan semua")
+                .setContentText("Pantul nempel meja, ghost ball & pita bayangan aktif")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
