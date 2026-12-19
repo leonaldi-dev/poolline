@@ -45,7 +45,6 @@ public class LineOverlayView extends View {
         pHandleBorder.setStyle(Paint.Style.STROKE);
         loadPrefs();
         loadMapping();
-        clampBallsToTable();
     }
 
     public void loadPrefs() {
@@ -57,7 +56,6 @@ public class LineOverlayView extends View {
         showPockets = prefs.getBoolean("show_pockets", true);
         useHandle = prefs.getBoolean("use_handle", true);
         themeIdx = prefs.getInt("theme_idx", 0) % MainActivity.THEME_COLORS.length;
-        clampBallsToTable();
     }
 
     public void loadMapping() {
@@ -84,22 +82,6 @@ public class LineOverlayView extends View {
                 .apply();
     }
 
-    private float clamp(float v, float min, float max) {
-        if (max < min) return (min + max) * 0.5f;
-        return Math.max(min, Math.min(max, v));
-    }
-
-    private void clampBallsToTable() {
-        float minX = Math.min(tLeft, tRight) + ballRadius;
-        float maxX = Math.max(tLeft, tRight) - ballRadius;
-        float minY = Math.min(tTop, tBottom) + ballRadius;
-        float maxY = Math.max(tTop, tBottom) - ballRadius;
-        cueX = clamp(cueX, minX, maxX);
-        cueY = clamp(cueY, minY, maxY);
-        objX = clamp(objX, minX, maxX);
-        objY = clamp(objY, minY, maxY);
-    }
-
     public float getSens() { return sensitivity; }
 
     public float px(int id) {
@@ -118,7 +100,6 @@ public class LineOverlayView extends View {
         else if (id == 2) { objX = x; objY = y - oy; }
         else if (id == 3) { tLeft = x; tTop = y; }
         else { tRight = x; tBottom = y; }
-        clampBallsToTable();
         invalidate();
     }
 
@@ -136,9 +117,9 @@ public class LineOverlayView extends View {
         return Color.argb(a, Color.red(c), Color.green(c), Color.blue(c));
     }
 
-    private float[][] getPockets() {
-        float m = (tLeft + tRight) / 2f;
-        return new float[][]{{tLeft, tTop}, {m, tTop}, {tRight, tTop}, {tLeft, tBottom}, {m, tBottom}, {tRight, tBottom}};
+    private float[][] getPockets(float l, float t, float r, float b) {
+        float m = (l + r) / 2f;
+        return new float[][]{{l, t}, {m, t}, {r, t}, {l, b}, {m, b}, {r, b}};
     }
 
     private void drawAimSegment(Canvas c, float x1, float y1, float x2, float y2) {
@@ -171,12 +152,12 @@ public class LineOverlayView extends View {
         pLine.setColor(tc(lineAlpha));
         pLine.setStrokeWidth(Math.max(2f, lineWidth * 0.85f));
 
-        float[][] pks = getPockets();
+        float[][] pks = getPockets(minX, minY, maxX, maxY);
         if (showPockets) {
             pPocket.setColor(tc(Math.max(65, lineAlpha / 2)));
             pPocket.setStrokeWidth(Math.max(1.5f, lineWidth * 0.55f));
-            // Beri spasi kecil sebelum titik lubang agar mudah dibaca dari berbagai sudut
-            float pocketGap = Math.max(18f, ballRadius * 0.85f);
+            // Spasi multi-angle agar garis tidak menempel mati di sudut/lubang saat bola mepet ban
+            float pocketGap = Math.max(22f, ballRadius * 1.05f);
             for (float[] pk : pks) {
                 float vx = pk[0] - objX, vy = pk[1] - objY;
                 float dist = (float) Math.hypot(vx, vy);
@@ -193,48 +174,35 @@ public class LineOverlayView extends View {
             drawAimSegment(canvas, cueX, cueY, objX, objY);
 
             // Ghost ball mengikuti ukuran lingkaran bola
-            float gx = clamp(objX + ux * (ballRadius * 2f), minX + ballRadius, maxX - ballRadius);
-            float gy = clamp(objY + uy * (ballRadius * 2f), minY + ballRadius, maxY - ballRadius);
+            float gx = objX + ux * (ballRadius * 2f);
+            float gy = objY + uy * (ballRadius * 2f);
             pGhost.setColor(tc(Math.max(95, lineAlpha / 2)));
             pGhost.setStrokeWidth(Math.max(2f, lineWidth * 0.75f));
             canvas.drawCircle(gx, gy, ballRadius, pGhost);
 
-            // Pantulan: titik kontak pada sisi luar bola (mundur ballRadius dari batas meja)
+            // Hitung pantulan (banks) ke sisi ban meja
             float cx = objX, cy = objY, rdx = ux, rdy = uy;
-            for (int b = 0; b <= maxBanks; b++) {
+            for (int b = 0; b < maxBanks; b++) {
                 float tMin = Float.MAX_VALUE;
                 int w = 0;
-                float wallL = minX + ballRadius;
-                float wallR = maxX - ballRadius;
-                float wallT = minY + ballRadius;
-                float wallB = maxY - ballRadius;
+                if (rdx < -1e-4f) { float t = (minX - cx) / rdx; if (t > 0.5f && t < tMin) { tMin = t; w = 1; } }
+                if (rdx > 1e-4f)  { float t = (maxX - cx) / rdx; if (t > 0.5f && t < tMin) { tMin = t; w = 2; } }
+                if (rdy < -1e-4f) { float t = (minY - cy) / rdy; if (t > 0.5f && t < tMin) { tMin = t; w = 3; } }
+                if (rdy > 1e-4f)  { float t = (maxY - cy) / rdy; if (t > 0.5f && t < tMin) { tMin = t; w = 4; } }
+                if (w == 0 || tMin > 6000f) break;
 
-                if (rdx < -1e-4f) { float t = (wallL - cx) / rdx; if (t > 1f && t < tMin) { tMin = t; w = 1; } }
-                if (rdx > 1e-4f)  { float t = (wallR - cx) / rdx; if (t > 1f && t < tMin) { tMin = t; w = 2; } }
-                if (rdy < -1e-4f) { float t = (wallT - cy) / rdy; if (t > 1f && t < tMin) { tMin = t; w = 3; } }
-                if (rdy > 1e-4f)  { float t = (wallB - cy) / rdy; if (t > 1f && t < tMin) { tMin = t; w = 4; } }
-                if (w == 0 || tMin > 5000f) break;
-
-                float hitX = clamp(cx + rdx * tMin, wallL, wallR);
-                float hitY = clamp(cy + rdy * tMin, wallT, wallB);
-                drawAimSegment(canvas, cx, cy, hitX, hitY);
+                float hx = cx + rdx * tMin;
+                float hy = cy + rdy * tMin;
+                drawAimSegment(canvas, cx, cy, hx, hy);
 
                 pMarker.setStyle(Paint.Style.STROKE);
                 pMarker.setStrokeWidth(2.5f);
                 pMarker.setColor(tc(lineAlpha));
-                canvas.drawCircle(hitX, hitY, Math.max(8f, ballRadius * 0.35f), pMarker);
+                canvas.drawCircle(hx, hy, Math.max(8f, ballRadius * 0.35f), pMarker);
 
-                boolean hitPocket = false;
-                for (float[] pk : pks) {
-                    if (Math.hypot(hitX - pk[0], hitY - pk[1]) <= ballRadius * 1.6f) {
-                        hitPocket = true;
-                        break;
-                    }
-                }
-                if (hitPocket) break;
-
-                cx = hitX;
-                cy = hitY;
+                // Geser sedikit ke dalam ban supaya pantulan berikutnya tidak langsung menabrak dinding yang sama
+                cx = hx - rdx * 0.5f;
+                cy = hy - rdy * 0.5f;
                 if (w == 1 || w == 2) rdx = -rdx;
                 else rdy = -rdy;
             }
