@@ -156,7 +156,7 @@ public class OverlayService extends Service {
             overlayView.setTableLocked(isTableLocked);
             syncHandles();
         }));
-        btnTheme.setOnTouchListener(new DragTouch(() -> overlayView.cycleTheme(); updateBubbleColor()));
+        btnTheme.setOnTouchListener(new DragTouch(() -> { overlayView.cycleTheme(); updateBubbleColor(); }));
         btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
         controlBar.setOnTouchListener(new DragTouch(null));
 
