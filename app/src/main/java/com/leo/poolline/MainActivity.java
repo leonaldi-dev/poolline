@@ -77,6 +77,8 @@ public class MainActivity extends AppCompatActivity {
         addSlider(layout, "Transparansi Garis Dalam", "line_alpha", 30, 255, 235, "", null);
         addSlider(layout, "Ketebalan Garis Luar (Glow)", "band_width", 0, 40, 14, " px", null);
         addSlider(layout, "Transparansi Garis Luar", "band_alpha", 0, 200, 60, "", null);
+        addSwitch(layout, "Outline Garis (Biar Jelas)", "outline_on", true);
+        addSlider(layout, "Ketebalan Outline", "outline_w", 1, 8, 2, " px", null);
 
         addSection(layout, "WARNA GARIS");
         addSlider(layout, "Warna (Hue)", "color_hue", 0, 360, 150, "", this::refreshPreview);
@@ -102,6 +104,8 @@ public class MainActivity extends AppCompatActivity {
         addSection(layout, "TAMPILAN");
         addSwitch(layout, "Tampilkan Garis 6 Lubang", "show_pockets", true);
         addSwitch(layout, "Bulatan Penggeser (Anti Ketutup Jempol)", "use_handle", true);
+        addSlider(layout, "Jarak Bulatan Penggeser", "handle_dist", 50, 160, 100, " px", null);
+        addSwitch(layout, "Tanda Titik Pantul", "show_bounce_marks", false);
 
         scroll.addView(layout);
         setContentView(scroll);
