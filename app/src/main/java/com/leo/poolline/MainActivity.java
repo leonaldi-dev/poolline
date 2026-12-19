@@ -1,4 +1,4 @@
-﻿package com.leo.poolline;
+package com.leo.poolline;
 
 import android.content.Intent;
 import android.net.Uri;

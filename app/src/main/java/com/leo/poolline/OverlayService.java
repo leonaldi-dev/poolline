@@ -1,4 +1,4 @@
-﻿package com.leo.poolline;
+package com.leo.poolline;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
