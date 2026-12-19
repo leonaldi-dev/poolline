@@ -21,14 +21,12 @@ import android.widget.TextView;
 public class OverlayService extends Service {
     private WindowManager wm;
     private LineOverlayView overlayView;
-    private WindowManager.LayoutParams lineParams;
-
     private LinearLayout controlBar;
     private WindowManager.LayoutParams barParams;
     private TextView btnHide, btnLock, btnTheme, btnSet, btnClose;
 
     private boolean isHidden = false;
-    private boolean isLocked = true; // Mulai dalam keadaan LOCK (tembus sentuhan) agar aman!
+    private boolean isTableLocked = false;
 
     private int barStartX, barStartY;
     private float touchStartX, touchStartY;
@@ -50,17 +48,15 @@ public class OverlayService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         overlayView = new LineOverlayView(this);
-        overlayView.setLocked(isLocked);
+        overlayView.setTableLocked(isTableLocked);
 
-        int baseLineFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-
-        lineParams = new WindowManager.LayoutParams(
+        WindowManager.LayoutParams lineParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                baseLineFlags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
         wm.addView(overlayView, lineParams);
@@ -71,7 +67,7 @@ public class OverlayService extends Service {
         controlBar.setPadding(6, 6, 6, 6);
 
         btnHide = makeBtn("H");
-        btnLock = makeBtn("🔒");
+        btnLock = makeBtn("🔓");
         btnTheme = makeBtn("🎨");
         btnSet = makeBtn("⚙");
         btnClose = makeBtn("✕");
@@ -80,14 +76,12 @@ public class OverlayService extends Service {
             isHidden = !isHidden;
             btnHide.setText(isHidden ? "S" : "H");
             overlayView.setHidden(isHidden);
-            applyTouchState();
         });
 
         btnLock.setOnClickListener(v -> {
-            isLocked = !isLocked;
-            btnLock.setText(isLocked ? "🔒" : "🔓");
-            overlayView.setLocked(isLocked);
-            applyTouchState();
+            isTableLocked = !isTableLocked;
+            btnLock.setText(isTableLocked ? "🔒" : "🔓");
+            overlayView.setTableLocked(isTableLocked);
         });
 
         btnTheme.setOnClickListener(v -> overlayView.cycleTheme());
@@ -110,7 +104,8 @@ public class OverlayService extends Service {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
         );
         barParams.gravity = Gravity.TOP | Gravity.START;
@@ -147,18 +142,6 @@ public class OverlayService extends Service {
         }
     }
 
-    private void applyTouchState() {
-        boolean shouldPassTouch = isHidden || isLocked;
-        if (shouldPassTouch) {
-            lineParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        } else {
-            lineParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        }
-        try {
-            wm.updateViewLayout(overlayView, lineParams);
-        } catch (Exception ignored) {}
-    }
-
     private TextView makeBtn(String label) {
         TextView tv = new TextView(this);
         tv.setText(label);
@@ -180,7 +163,7 @@ public class OverlayService extends Service {
         }
         Notification notification = new Notification.Builder(this, channelId)
                 .setContentTitle("Pool Line Overlay Aktif")
-                .setContentText("Ketuk 🔓 untuk geser garis, 🔒 untuk main game")
+                .setContentText("🔒 = kunci ukuran meja, garis & bola tetap bisa digeser")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
