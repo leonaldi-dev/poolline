@@ -11,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.view.Gravity;
@@ -42,6 +43,7 @@ public class OverlayService extends Service {
     private FrameLayout menuRoot;
     private LinearLayout controlBar;
     private TextView btnHide, btnLock, btnTheme, btnEye, bubble;
+    private GradientDrawable bubbleBg;
     private WindowManager.LayoutParams menuParams;
 
     private boolean isTableLocked = false;
@@ -60,6 +62,7 @@ public class OverlayService extends Service {
             if (overlayView != null) {
                 overlayView.loadPrefs();
                 overlayView.invalidate();
+                updateBubbleColor();
                 syncHandles();
             }
         }
@@ -153,7 +156,7 @@ public class OverlayService extends Service {
             overlayView.setTableLocked(isTableLocked);
             syncHandles();
         }));
-        btnTheme.setOnTouchListener(new DragTouch(() -> overlayView.cycleTheme()));
+        btnTheme.setOnTouchListener(new DragTouch(() -> overlayView.cycleTheme(); updateBubbleColor()));
         btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
         controlBar.setOnTouchListener(new DragTouch(null));
 
@@ -162,15 +165,21 @@ public class OverlayService extends Service {
         controlBar.addView(btnTheme);
         controlBar.addView(btnEye);
 
+        bubbleBg = new GradientDrawable();
+        bubbleBg.setShape(GradientDrawable.OVAL);
+        bubbleBg.setStroke(dp(2), Color.argb(220, 255, 255, 255));
+
         bubble = new TextView(this);
         bubble.setText(ICON_MOVE);
         bubble.setTextColor(Color.WHITE);
-        bubble.setTextSize(18f);
+        bubble.setTextSize(13f);
         bubble.setGravity(Gravity.CENTER);
-        bubble.setBackgroundColor(Color.argb(190, 20, 24, 32));
-        bubble.setPadding(dp(20), dp(12), dp(20), dp(12));
+        bubble.setBackground(bubbleBg);
+        bubble.setPadding(0, 0, 0, 0);
+        bubble.setLayoutParams(new FrameLayout.LayoutParams(dp(36), dp(36)));
         bubble.setVisibility(View.GONE);
         bubble.setOnTouchListener(new DragTouch(() -> setState(ST_MENU)));
+        updateBubbleColor();
 
         menuRoot = new FrameLayout(this);
         menuRoot.addView(controlBar);
@@ -199,6 +208,11 @@ public class OverlayService extends Service {
         }
     }
 
+    private void updateBubbleColor() {
+        if (bubbleBg == null || overlayView == null) return;
+        int c = overlayView.getBaseColor();
+        bubbleBg.setColor(Color.argb(220, Color.red(c), Color.green(c), Color.blue(c)));
+    }
     private void setState(int s) {
         state = s;
         boolean menu = (s == ST_MENU);
