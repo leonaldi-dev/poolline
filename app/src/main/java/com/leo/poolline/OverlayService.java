@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -31,12 +32,19 @@ public class OverlayService extends Service {
     private int barStartX, barStartY;
     private float touchStartX, touchStartY;
 
+    private static final int HS = 150;
+    private final View[] hv = new View[5];
+    private final WindowManager.LayoutParams[] hp = new WindowManager.LayoutParams[5];
+    private final float[] sx = new float[5], sy = new float[5];
+    private float downX, downY;
+
     private final BroadcastReceiver reloadReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (overlayView != null) {
                 overlayView.loadPrefs();
                 overlayView.invalidate();
+                syncHandles();
             }
         }
     };
@@ -55,11 +63,15 @@ public class OverlayService extends Service {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
         );
         wm.addView(overlayView, lineParams);
+
+        for (int i = 1; i <= 4; i++) addHandle(i);
+        syncHandles();
 
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -76,12 +88,14 @@ public class OverlayService extends Service {
             isHidden = !isHidden;
             btnHide.setText(isHidden ? "S" : "H");
             overlayView.setHidden(isHidden);
+            syncHandles();
         });
 
         btnLock.setOnClickListener(v -> {
             isTableLocked = !isTableLocked;
             btnLock.setText(isTableLocked ? "🔒" : "🔓");
             overlayView.setTableLocked(isTableLocked);
+            syncHandles();
         });
 
         btnTheme.setOnClickListener(v -> overlayView.cycleTheme());
@@ -142,6 +156,52 @@ public class OverlayService extends Service {
         }
     }
 
+    private void addHandle(final int id) {
+        View v = new View(this);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                HS, HS,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+        );
+        p.gravity = Gravity.TOP | Gravity.START;
+        hv[id] = v;
+        hp[id] = p;
+
+        v.setOnTouchListener((view, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                downX = ev.getRawX();
+                downY = ev.getRawY();
+                sx[id] = overlayView.px(id);
+                sy[id] = overlayView.py(id);
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                float s = overlayView.getSens();
+                overlayView.moveTo(id,
+                        sx[id] + (ev.getRawX() - downX) * s,
+                        sy[id] + (ev.getRawY() - downY) * s);
+                syncHandles();
+            }
+            return true;
+        });
+        wm.addView(v, p);
+    }
+
+    private void syncHandles() {
+        for (int id = 1; id <= 4; id++) {
+            if (hv[id] == null) continue;
+            boolean show = !isHidden && (id <= 2 || !isTableLocked);
+            hv[id].setVisibility(show ? View.VISIBLE : View.GONE);
+            hp[id].x = (int) (overlayView.px(id) - HS / 2f);
+            hp[id].y = (int) (overlayView.py(id) - HS / 2f);
+            try {
+                wm.updateViewLayout(hv[id], hp[id]);
+            } catch (Exception ignored) {}
+        }
+    }
+
     private TextView makeBtn(String label) {
         TextView tv = new TextView(this);
         tv.setText(label);
@@ -163,7 +223,7 @@ public class OverlayService extends Service {
         }
         Notification notification = new Notification.Builder(this, channelId)
                 .setContentTitle("Pool Line Overlay Aktif")
-                .setContentText("🔒 = kunci ukuran meja, garis & bola tetap bisa digeser")
+                .setContentText("🔒 = kunci ukuran meja, layar & garis tetap bisa disentuh")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
@@ -173,6 +233,7 @@ public class OverlayService extends Service {
     public void onDestroy() {
         super.onDestroy();
         try { unregisterReceiver(reloadReceiver); } catch (Exception ignored) {}
+        for (View h : hv) if (h != null) try { wm.removeView(h); } catch (Exception ignored) {}
         try { if (overlayView != null && wm != null) wm.removeView(overlayView); } catch (Exception ignored) {}
         try { if (controlBar != null && wm != null) wm.removeView(controlBar); } catch (Exception ignored) {}
     }

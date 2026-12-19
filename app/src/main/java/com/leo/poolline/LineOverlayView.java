@@ -7,7 +7,6 @@ import android.graphics.Color;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.view.MotionEvent;
 import android.view.View;
 
 public class LineOverlayView extends View {
@@ -20,9 +19,8 @@ public class LineOverlayView extends View {
     private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
     private float cueX = 620f, cueY = 600f, objX = 1150f, objY = 520f;
 
-    private int dragMode = 0; // 1=cue, 2=obj, 3=TL, 4=BR
-    private float lastTouchX = 0f, lastTouchY = 0f, animPhase = 0f;
-    private final float handleOffsetY = 95f, grabRadius = 70f;
+    private float animPhase = 0f;
+    private final float handleOffsetY = 95f;
 
     private final Paint pTable = new Paint(1), pLine = new Paint(1), pGlow = new Paint(1);
     private final Paint pPocket = new Paint(1), pGhost = new Paint(1), pMarker = new Paint(1);
@@ -50,16 +48,33 @@ public class LineOverlayView extends View {
         themeIdx = prefs.getInt("theme_idx", 0) % MainActivity.THEME_COLORS.length;
     }
 
+    public float getSens() { return sensitivity; }
+
+    public float px(int id) {
+        return id == 1 ? cueX : id == 2 ? objX : id == 3 ? tLeft : tRight;
+    }
+
+    public float py(int id) {
+        if (id == 1) return cueY + (useHandle ? handleOffsetY : 0);
+        if (id == 2) return objY + (useHandle ? handleOffsetY : 0);
+        return id == 3 ? tTop : tBottom;
+    }
+
+    public void moveTo(int id, float x, float y) {
+        float oy = (id <= 2 && useHandle) ? handleOffsetY : 0;
+        if (id == 1) { cueX = x; cueY = y - oy; }
+        else if (id == 2) { objX = x; objY = y - oy; }
+        else if (id == 3) { tLeft = x; tTop = y; }
+        else { tRight = x; tBottom = y; }
+        invalidate();
+    }
+
     public void cycleTheme() {
         themeIdx = (themeIdx + 1) % MainActivity.THEME_COLORS.length;
         prefs.edit().putInt("theme_idx", themeIdx).apply(); invalidate();
     }
     public void setHidden(boolean h) { isHidden = h; invalidate(); }
-    public void setTableLocked(boolean l) {
-        isTableLocked = l;
-        if (dragMode == 3 || dragMode == 4) dragMode = 0;
-        invalidate();
-    }
+    public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
 
     private int tc(int a) { int c = MainActivity.THEME_COLORS[themeIdx]; return Color.argb(a, Color.red(c), Color.green(c), Color.blue(c)); }
     private float[][] getPockets() {
@@ -152,36 +167,4 @@ public class LineOverlayView extends View {
         pHandle.setColor(Color.argb(140, Color.red(col), Color.green(col), Color.blue(col)));
         pHandle.setStrokeWidth(2.5f); c.drawLine(bx, by + ballRadius, bx, hy - 22f, pHandle); c.drawCircle(bx, hy, 22f, pHandle);
     }
-
-    @Override public boolean onTouchEvent(MotionEvent e) {
-        if (isHidden) return false;
-        float x = e.getX(), y = e.getY();
-        int act = e.getActionMasked();
-        if (act == MotionEvent.ACTION_DOWN) {
-            lastTouchX = x; lastTouchY = y;
-            if (!isTableLocked) {
-                if (d(x, y, tLeft, tTop) <= grabRadius) { dragMode = 3; return true; }
-                if (d(x, y, tRight, tBottom) <= grabRadius) { dragMode = 4; return true; }
-            }
-            if (d(x, y, cueX, useHandle ? cueY + handleOffsetY : cueY) <= grabRadius || d(x, y, cueX, cueY) <= grabRadius) { dragMode = 1; return true; }
-            if (d(x, y, objX, useHandle ? objY + handleOffsetY : objY) <= grabRadius || d(x, y, objX, objY) <= grabRadius) { dragMode = 2; return true; }
-            return false;
-        }
-        if (act == MotionEvent.ACTION_MOVE && dragMode != 0) {
-            float dx = (x - lastTouchX) * sensitivity, dy = (y - lastTouchY) * sensitivity;
-            lastTouchX = x; lastTouchY = y;
-            if (dragMode == 1) { cueX += dx; cueY += dy; }
-            else if (dragMode == 2) { objX += dx; objY += dy; }
-            else if (!isTableLocked && dragMode == 3) { tLeft += dx; tTop += dy; }
-            else if (!isTableLocked && dragMode == 4) { tRight += dx; tBottom += dy; }
-            invalidate(); return true;
-        }
-        if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-            boolean wasDragging = dragMode != 0;
-            dragMode = 0;
-            return wasDragging;
-        }
-        return false;
-    }
-    private float d(float x1, float y1, float x2, float y2) { return (float) Math.hypot(x2 - x1, y2 - y1); }
 }
