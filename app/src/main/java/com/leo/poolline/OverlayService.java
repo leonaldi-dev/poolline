@@ -70,6 +70,7 @@ public class OverlayService extends Service {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
         );
+        lineParams.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
         wm.addView(overlayView, lineParams);
 
         for (int i = 1; i <= 4; i++) addHandle(i);
