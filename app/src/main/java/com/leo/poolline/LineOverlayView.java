@@ -256,9 +256,11 @@ public class LineOverlayView extends View {
                 float x1 = objX + sdx * cT1, y1 = objY + sdy * cT1;
                 drawOutlinedLine(c, x0, y0, x1, y1, pPocket, a, 0.5f);
                 if (ok && cT1 > 0.98f) {
+                    float cpx = Math.max(minX + dotR, Math.min(maxX - dotR, bestPx));
+                    float cpy = Math.max(minY + dotR, Math.min(maxY - dotR, bestPy));
                     pMarker.setStyle(Paint.Style.FILL);
                     pMarker.setColor(tc(okA));
-                    c.drawCircle(bestPx, bestPy, dotR, pMarker);
+                    c.drawCircle(cpx, cpy, dotR, pMarker);
                 }
             }
         }
