@@ -27,6 +27,7 @@ public class OverlayService extends Service {
     private static final int ST_COMPACT = 1;
     private static final int ST_ALL_HIDDEN = 2;
     private static final int HS = 150;
+    private static final float JITTER_DEADZONE = 1.5f;
 
     private static final String ICON_LOCK = "\uD83D\uDD12";
     private static final String ICON_UNLOCK = "\uD83D\uDD13";
@@ -50,6 +51,7 @@ public class OverlayService extends Service {
     private final View[] hv = new View[5];
     private final WindowManager.LayoutParams[] hp = new WindowManager.LayoutParams[5];
     private final float[] sx = new float[5], sy = new float[5];
+    private final float[] lastX = new float[5], lastY = new float[5];
     private float downX, downY;
 
     private final BroadcastReceiver reloadReceiver = new BroadcastReceiver() {
@@ -63,7 +65,6 @@ public class OverlayService extends Service {
         }
     };
 
-    // Ketuk = klik, geser = pindahkan menu (berlaku untuk semua tombol dan bulatan)
     private class DragTouch implements View.OnTouchListener {
         private final Runnable onTap;
         private float downRawX, downRawY;
@@ -134,7 +135,6 @@ public class OverlayService extends Service {
 
         for (int i = 1; i <= 4; i++) addHandle(i);
 
-        // ===== menu: satu window berisi bar menu + bulatan =====
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
         controlBar.setBackgroundColor(Color.argb(190, 20, 24, 32));
@@ -245,12 +245,21 @@ public class OverlayService extends Service {
             if (a == MotionEvent.ACTION_DOWN) {
                 downX = ev.getRawX();
                 downY = ev.getRawY();
+                lastX[id] = downX;
+                lastY[id] = downY;
                 sx[id] = overlayView.px(id);
                 sy[id] = overlayView.py(id);
             } else if (a == MotionEvent.ACTION_MOVE) {
+                float rx = ev.getRawX();
+                float ry = ev.getRawY();
+                if (Math.hypot(rx - lastX[id], ry - lastY[id]) < JITTER_DEADZONE) {
+                    return true;
+                }
+                lastX[id] = rx;
+                lastY[id] = ry;
                 float s = overlayView.getSens();
-                float nx = sx[id] + (ev.getRawX() - downX) * s;
-                float ny = sy[id] + (ev.getRawY() - downY) * s;
+                float nx = sx[id] + (rx - downX) * s;
+                float ny = sy[id] + (ry - downY) * s;
                 overlayView.moveTo(id, nx, ny);
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                 syncHandles();
