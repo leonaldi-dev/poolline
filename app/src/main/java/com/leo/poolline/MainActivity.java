@@ -45,7 +45,7 @@ public class MainActivity extends AppCompatActivity {
         layout.setPadding(48, 80, 48, 80);
 
         TextView title = new TextView(this);
-        title.setText("Pool Line Overlay Pro");
+        title.setText("Pool Line Overlay Lite");
         title.setTextColor(Color.WHITE);
         title.setTextSize(22f);
         title.setPadding(0, 0, 0, 24);
@@ -64,7 +64,6 @@ public class MainActivity extends AppCompatActivity {
                 Intent si = new Intent(this, OverlayService.class);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(si);
                 else startService(si);
-                Toast.makeText(this, "Klik ikon gembok untuk mengunci & menyentuh game", Toast.LENGTH_SHORT).show();
                 moveTaskToBack(true);
             }
         });
@@ -86,12 +85,8 @@ public class MainActivity extends AppCompatActivity {
         addSlider(layout, "Sensitivitas Geser (x0.1)", "sensitivity", 2, 20, 10, "");
         addSlider(layout, "Jumlah Pantulan (Banks)", "max_banks", 0, 4, 2, " rail");
 
-        addSwitch(layout, "Tampilkan Ghost Ball + Cut Angle", "show_ghost", true);
-        addSwitch(layout, "Tampilkan Shot HUD", "show_hud", true);
         addSwitch(layout, "Tampilkan Garis 6 Lubang", "show_pockets", true);
-        addSwitch(layout, "Efek Bayangan / Glow Garis", "show_glow", true);
         addSwitch(layout, "Bulatan Penggeser (Anti Ketutup Jempol)", "use_handle", true);
-        addSwitch(layout, "Animasi Light Pulse", "show_anim", true);
 
         Button btnTheme = new Button(this);
         int cur = prefs.getInt("theme_idx", 0) % THEME_NAMES.length;
