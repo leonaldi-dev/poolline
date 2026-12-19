@@ -11,22 +11,20 @@ public class LineOverlayView extends View {
     private boolean isHidden = false;
     private boolean isTableLocked = false;
 
-    private float lineWidth = 4f, ballRadius = 26f, sensitivity = 1.0f;
-    private int lineAlpha = 235, maxBanks = 2, themeIdx = 0;
-    private boolean showPockets = true, useHandle = true;
+    private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f, pocketW = 80f;
+    private int lineAlpha = 235, bandAlpha = 60, maxBanks = 2, hue = 150, sat = 100;
+    private int baseColor = Color.GREEN;
+    private boolean showPockets = true, useHandle = true, drawBand = true;
     private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
     private float cueX = 620f, cueY = 600f, objX = 1150f, objY = 520f;
 
     private final float handleOffsetY = 95f;
 
-    // batas sudut masuk lubang (cos 62 derajat untuk sudut meja, cos 48 derajat untuk lubang tengah)
-    private static final float COS_CORNER = 0.4695f;
-    private static final float COS_SIDE = 0.6691f;
-
-    private final float[] pkX = new float[6];
-    private final float[] pkY = new float[6];
-    private final float[] pkAx = new float[6];
-    private final float[] pkAy = new float[6];
+    private final float[] hsv = new float[3];
+    private final float[] tAx = new float[6];
+    private final float[] tAy = new float[6];
+    private final float[] tBx = new float[6];
+    private final float[] tBy = new float[6];
 
     private final Paint pTable = new Paint(1);
     private final Paint pBand = new Paint(1);
@@ -55,15 +53,27 @@ public class LineOverlayView extends View {
         loadMapping();
     }
 
+    private void applyColor() {
+        hsv[0] = hue;
+        hsv[1] = sat / 100f;
+        hsv[2] = 1f;
+        baseColor = Color.HSVToColor(hsv);
+    }
+
     public void loadPrefs() {
         lineWidth = prefs.getInt("line_width", 4);
+        bandWidth = prefs.getInt("band_width", 14);
         lineAlpha = prefs.getInt("line_alpha", 235);
+        bandAlpha = prefs.getInt("band_alpha", 60);
         ballRadius = prefs.getInt("ball_radius", 26);
         sensitivity = prefs.getInt("sensitivity", 10) / 10f;
         maxBanks = prefs.getInt("max_banks", 2);
+        pocketW = prefs.getInt("pocket_w", 80);
         showPockets = prefs.getBoolean("show_pockets", true);
         useHandle = prefs.getBoolean("use_handle", true);
-        themeIdx = prefs.getInt("theme_idx", 0) % MainActivity.THEME_COLORS.length;
+        hue = prefs.getInt("color_hue", 150);
+        sat = prefs.getInt("color_sat", 100);
+        applyColor();
     }
 
     public void loadMapping() {
@@ -112,8 +122,9 @@ public class LineOverlayView extends View {
     }
 
     public void cycleTheme() {
-        themeIdx = (themeIdx + 1) % MainActivity.THEME_COLORS.length;
-        prefs.edit().putInt("theme_idx", themeIdx).apply();
+        hue = (hue + 30) % 361;
+        prefs.edit().putInt("color_hue", hue).apply();
+        applyColor();
         invalidate();
     }
 
@@ -121,51 +132,71 @@ public class LineOverlayView extends View {
     public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
 
     private int tc(int a) {
-        int c = MainActivity.THEME_COLORS[themeIdx];
-        return Color.argb(a, Color.red(c), Color.green(c), Color.blue(c));
-    }
-
-    private void setPk(int i, float x, float y, float ax, float ay) {
-        pkX[i] = x; pkY[i] = y; pkAx[i] = ax; pkAy[i] = ay;
+        if (a < 0) a = 0;
+        if (a > 255) a = 255;
+        return Color.argb(a, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor));
     }
 
     private void drawAimSegment(Canvas c, float x1, float y1, float x2, float y2) {
-        c.drawLine(x1, y1, x2, y2, pBand);
+        if (drawBand) c.drawLine(x1, y1, x2, y2, pBand);
         c.drawLine(x1, y1, x2, y2, pLine);
     }
 
+    private void setTips(int i, float ax, float ay, float bx, float by) {
+        tAx[i] = ax; tAy[i] = ay; tBx[i] = bx; tBy[i] = by;
+    }
+
+    // Tiap lubang = celah antara dua ujung bibir. Titik bidik dipilih di celah
+    // yang paling lega dari kedua ujung bibir (selalu di dalam kotak meja).
     private void drawPocketLines(Canvas c, float minX, float minY, float maxX, float maxY) {
         float r = ballRadius;
-        float inC = r * 0.7f;
-        float inS = r * 0.35f;
-        float mx = (minX + maxX) / 2f;
-        setPk(0, minX + inC, minY + inC, -0.7071f, -0.7071f);
-        setPk(1, mx, minY + inS, 0f, -1f);
-        setPk(2, maxX - inC, minY + inC, 0.7071f, -0.7071f);
-        setPk(3, minX + inC, maxY - inC, -0.7071f, 0.7071f);
-        setPk(4, mx, maxY - inS, 0f, 1f);
-        setPk(5, maxX - inC, maxY - inC, 0.7071f, 0.7071f);
+        float w = Math.min(pocketW, Math.min(maxX - minX, maxY - minY) / 3f);
+        float hs = Math.min(pocketW * 0.75f, (maxX - minX) / 4f);
+        float mx = (minX + maxX) * 0.5f;
 
-        int base = tc(Math.max(65, lineAlpha / 2));
-        int okA = Color.alpha(base);
-        int badA = Math.max(18, okA / 4);
-        pPocket.setColor(base);
+        setTips(0, minX + w, minY, minX, minY + w);
+        setTips(1, mx - hs, minY, mx + hs, minY);
+        setTips(2, maxX - w, minY, maxX, minY + w);
+        setTips(3, minX + w, maxY, minX, maxY - w);
+        setTips(4, mx - hs, maxY, mx + hs, maxY);
+        setTips(5, maxX - w, maxY, maxX, maxY - w);
+
+        int okA = Math.max(70, lineAlpha / 2);
+        int badA = Math.max(22, okA / 4);
+        pPocket.setColor(baseColor);
         pPocket.setStrokeWidth(Math.max(1.5f, lineWidth * 0.55f));
-        float dotR = Math.max(3f, lineWidth * 0.9f);
+        float dotR = Math.max(3f, lineWidth);
 
         for (int i = 0; i < 6; i++) {
-            float vx = pkX[i] - objX;
-            float vy = pkY[i] - objY;
-            float d = (float) Math.sqrt(vx * vx + vy * vy);
-            if (d < 2f) continue;
-            float cosA = (vx * pkAx[i] + vy * pkAy[i]) / d;
-            boolean ok = cosA >= ((i == 1 || i == 4) ? COS_SIDE : COS_CORNER);
+            float ax = tAx[i], ay = tAy[i], bx = tBx[i], by = tBy[i];
+            float jax = ax - objX, jay = ay - objY;
+            float jbx = bx - objX, jby = by - objY;
+            float bestScore = -1e9f, bestM = -1f, bestPx = 0f, bestPy = 0f;
+
+            for (int k = 0; k <= 10; k++) {
+                float s = k / 10f;
+                float px = ax + (bx - ax) * s;
+                float py = ay + (by - ay) * s;
+                float vx = px - objX, vy = py - objY;
+                float dd = (float) Math.sqrt(vx * vx + vy * vy);
+                if (dd < 1f) continue;
+                float d1 = Math.abs(vx * jay - vy * jax) / dd;
+                float d2 = Math.abs(vx * jby - vy * jbx) / dd;
+                float m = Math.min(d1, d2);
+                float score = m - Math.abs(s - 0.5f) * 2f;
+                if (score > bestScore) {
+                    bestScore = score; bestM = m; bestPx = px; bestPy = py;
+                }
+            }
+            if (bestM < 0f) continue;
+
+            boolean ok = bestM >= r;
             pPocket.setAlpha(ok ? okA : badA);
-            c.drawLine(objX, objY, pkX[i], pkY[i], pPocket);
+            c.drawLine(objX, objY, bestPx, bestPy, pPocket);
             if (ok) {
                 pMarker.setStyle(Paint.Style.FILL);
-                pMarker.setColor(base);
-                c.drawCircle(pkX[i], pkY[i], dotR, pMarker);
+                pMarker.setColor(tc(okA));
+                c.drawCircle(bestPx, bestPy, dotR, pMarker);
             }
         }
     }
@@ -191,10 +222,11 @@ public class LineOverlayView extends View {
             canvas.drawCircle(tRight, tBottom, 16f, pMarker);
         }
 
-        pBand.setColor(tc(Math.max(36, lineAlpha / 4)));
-        pBand.setStrokeWidth(Math.max(14f, lineWidth * 4.5f));
+        drawBand = bandWidth >= 1f && bandAlpha > 0;
+        pBand.setColor(tc(bandAlpha));
+        pBand.setStrokeWidth(Math.max(1f, bandWidth));
         pLine.setColor(tc(lineAlpha));
-        pLine.setStrokeWidth(Math.max(2f, lineWidth * 0.85f));
+        pLine.setStrokeWidth(Math.max(1f, lineWidth));
 
         if (showPockets) drawPocketLines(canvas, minX, minY, maxX, maxY);
 
@@ -214,7 +246,7 @@ public class LineOverlayView extends View {
             pGhost.setStrokeWidth(Math.max(2f, lineWidth * 0.75f));
             canvas.drawCircle(gx, gy, r, pGhost);
 
-            // area gerak pusat bola = kotak meja dipersempit sebesar jari-jari bola
+            // pusat bola bergerak di kotak meja yang dipersempit sebesar jari-jari
             float cL = minX + r, cR = maxX - r, cT = minY + r, cB = maxY - r;
             if (cL > cR) { cL = (minX + maxX) / 2f; cR = cL; }
             if (cT > cB) { cT = (minY + maxY) / 2f; cB = cT; }
@@ -239,7 +271,6 @@ public class LineOverlayView extends View {
                 boolean hitX = tx <= ty + 0.01f;
                 boolean hitY = ty <= tx + 0.01f;
 
-                // titik kontak di garis ban (sisi luar bola)
                 float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
                 float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
 

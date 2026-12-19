@@ -58,6 +58,7 @@ public class OverlayService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         overlayView = new LineOverlayView(this);
+        isTableLocked = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getBoolean("table_locked", false);
         overlayView.setTableLocked(isTableLocked);
 
         WindowManager.LayoutParams lineParams = new WindowManager.LayoutParams(
@@ -71,6 +72,7 @@ public class OverlayService extends Service {
                 PixelFormat.TRANSLUCENT
         );
         lineParams.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+        lineParams.alpha = 0.8f;
         wm.addView(overlayView, lineParams);
 
         for (int i = 1; i <= 4; i++) addHandle(i);
@@ -82,9 +84,9 @@ public class OverlayService extends Service {
         controlBar.setPadding(6, 6, 6, 6);
 
         btnHide = makeBtn("H");
-        btnLock = makeBtn("🔓");
-        btnTheme = makeBtn("🎨");
-        btnEye = makeBtn("👁");
+        btnLock = makeBtn(isTableLocked ? "\uD83D\uDD12" : "\uD83D\uDD13");
+        btnTheme = makeBtn("\uD83C\uDFA8");
+        btnEye = makeBtn("\uD83D\uDC41");
 
         btnHide.setOnClickListener(v -> {
             isHidden = !isHidden;
@@ -96,7 +98,8 @@ public class OverlayService extends Service {
 
         btnLock.setOnClickListener(v -> {
             isTableLocked = !isTableLocked;
-            btnLock.setText(isTableLocked ? "🔒" : "🔓");
+            getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().putBoolean("table_locked", isTableLocked).apply();
+            btnLock.setText(isTableLocked ? "\uD83D\uDD12" : "\uD83D\uDD13");
             overlayView.setTableLocked(isTableLocked);
             syncHandles();
         });
@@ -145,7 +148,7 @@ public class OverlayService extends Service {
         wm.addView(controlBar, barParams);
 
         eyeBubble = new TextView(this);
-        eyeBubble.setText("👁");
+        eyeBubble.setText("\uD83D\uDC41");
         eyeBubble.setTextColor(Color.WHITE);
         eyeBubble.setTextSize(16f);
         eyeBubble.setGravity(Gravity.CENTER);

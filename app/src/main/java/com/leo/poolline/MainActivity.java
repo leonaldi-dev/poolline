@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -20,17 +21,9 @@ import androidx.appcompat.app.AppCompatActivity;
 public class MainActivity extends AppCompatActivity {
     public static final String PREFS = "pool_prefs";
     public static final String ACTION_RELOAD = "com.leo.poolline.RELOAD";
-    public static final String[] THEME_NAMES = {
-            "Neon Green", "Cyber Cyan", "Hot Pink", "Solar Gold",
-            "Ghost White", "Sunset Orange", "Electric Purple"
-    };
-    public static final int[] THEME_COLORS = {
-            Color.rgb(0, 255, 136), Color.rgb(0, 229, 255), Color.rgb(255, 64, 160),
-            Color.rgb(255, 214, 0), Color.rgb(245, 245, 245), Color.rgb(255, 110, 40),
-            Color.rgb(185, 100, 255)
-    };
 
     private SharedPreferences prefs;
+    private TextView colorPreview;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,7 +38,7 @@ public class MainActivity extends AppCompatActivity {
         layout.setPadding(48, 80, 48, 80);
 
         TextView title = new TextView(this);
-        title.setText("Pool Line Overlay Lite");
+        title.setText("Pool Line Overlay");
         title.setTextColor(Color.WHITE);
         title.setTextSize(22f);
         title.setPadding(0, 0, 0, 24);
@@ -74,42 +67,62 @@ public class MainActivity extends AppCompatActivity {
         btnStop.setBackgroundColor(Color.rgb(180, 50, 50));
         btnStop.setTextColor(Color.WHITE);
         LinearLayout.LayoutParams lpStop = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpStop.setMargins(0, 16, 0, 32);
+        lpStop.setMargins(0, 16, 0, 16);
         btnStop.setLayoutParams(lpStop);
         btnStop.setOnClickListener(v -> stopService(new Intent(this, OverlayService.class)));
         layout.addView(btnStop);
 
-        addSlider(layout, "Ketebalan Garis", "line_width", 1, 15, 4, "px");
-        addSlider(layout, "Transparansi Garis", "line_alpha", 30, 255, 235, "");
-        addSlider(layout, "Ukuran Lingkaran Bola", "ball_radius", 12, 65, 26, "px");
-        addSlider(layout, "Sensitivitas Geser (x0.1)", "sensitivity", 3, 20, 10, "");
-        addSlider(layout, "Jumlah Pantulan (Banks)", "max_banks", 0, 4, 2, " rail");
+        addSection(layout, "GARIS");
+        addSlider(layout, "Ketebalan Garis Dalam", "line_width", 1, 15, 4, " px", null);
+        addSlider(layout, "Transparansi Garis Dalam", "line_alpha", 30, 255, 235, "", null);
+        addSlider(layout, "Ketebalan Garis Luar (Glow)", "band_width", 0, 40, 14, " px", null);
+        addSlider(layout, "Transparansi Garis Luar", "band_alpha", 0, 200, 60, "", null);
 
+        addSection(layout, "WARNA GARIS");
+        addSlider(layout, "Warna (Hue)", "color_hue", 0, 360, 150, "", this::refreshPreview);
+        addSlider(layout, "Kepekatan Warna", "color_sat", 0, 100, 100, " %", this::refreshPreview);
+
+        colorPreview = new TextView(this);
+        colorPreview.setText("CONTOH WARNA GARIS");
+        colorPreview.setTextColor(Color.BLACK);
+        colorPreview.setGravity(Gravity.CENTER);
+        colorPreview.setPadding(0, 28, 0, 28);
+        LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpC.setMargins(0, 20, 0, 8);
+        colorPreview.setLayoutParams(lpC);
+        layout.addView(colorPreview);
+        refreshPreview();
+
+        addSection(layout, "BOLA & LUBANG");
+        addSlider(layout, "Ukuran Lingkaran Bola", "ball_radius", 12, 65, 26, " px", null);
+        addSlider(layout, "Lebar Mulut Lubang", "pocket_w", 30, 200, 80, " px", null);
+        addSlider(layout, "Sensitivitas Geser (x0.1)", "sensitivity", 3, 20, 10, "", null);
+        addSlider(layout, "Jumlah Pantulan (Banks)", "max_banks", 0, 4, 2, " rail", null);
+
+        addSection(layout, "TAMPILAN");
         addSwitch(layout, "Tampilkan Garis 6 Lubang", "show_pockets", true);
         addSwitch(layout, "Bulatan Penggeser (Anti Ketutup Jempol)", "use_handle", true);
-
-        Button btnTheme = new Button(this);
-        int cur = prefs.getInt("theme_idx", 0) % THEME_NAMES.length;
-        btnTheme.setText("Tema Warna: " + THEME_NAMES[cur]);
-        btnTheme.setBackgroundColor(THEME_COLORS[cur]);
-        btnTheme.setTextColor(Color.BLACK);
-        LinearLayout.LayoutParams lpT = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpT.setMargins(0, 24, 0, 16);
-        btnTheme.setLayoutParams(lpT);
-        btnTheme.setOnClickListener(v -> {
-            int next = (prefs.getInt("theme_idx", 0) + 1) % THEME_NAMES.length;
-            prefs.edit().putInt("theme_idx", next).apply();
-            btnTheme.setText("Tema Warna: " + THEME_NAMES[next]);
-            btnTheme.setBackgroundColor(THEME_COLORS[next]);
-            notifyOverlay();
-        });
-        layout.addView(btnTheme);
 
         scroll.addView(layout);
         setContentView(scroll);
     }
 
-    private void addSlider(LinearLayout p, String label, String key, int min, int max, int def, String unit) {
+    private void refreshPreview() {
+        if (colorPreview == null) return;
+        float[] hsv = new float[]{prefs.getInt("color_hue", 150), prefs.getInt("color_sat", 100) / 100f, 1f};
+        colorPreview.setBackgroundColor(Color.HSVToColor(hsv));
+    }
+
+    private void addSection(LinearLayout p, String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(Color.rgb(0, 220, 140));
+        tv.setTextSize(13f);
+        tv.setPadding(0, 36, 0, 0);
+        p.addView(tv);
+    }
+
+    private void addSlider(LinearLayout p, String label, String key, int min, int max, int def, String unit, Runnable after) {
         int val = prefs.getInt(key, def);
         TextView tv = new TextView(this);
         tv.setText(label + ": " + val + unit);
@@ -125,6 +138,7 @@ public class MainActivity extends AppCompatActivity {
                 int v = progress + min;
                 tv.setText(label + ": " + v + unit);
                 prefs.edit().putInt(key, v).apply();
+                if (after != null) after.run();
                 notifyOverlay();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
