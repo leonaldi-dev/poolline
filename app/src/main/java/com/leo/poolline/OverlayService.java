@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Build;
@@ -15,26 +16,37 @@ import android.os.IBinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class OverlayService extends Service {
-    private WindowManager wm;
-    private LineOverlayView overlayView;
-    private LinearLayout controlBar;
-    private WindowManager.LayoutParams barParams;
-    private TextView btnHide, btnLock, btnTheme, btnEye, eyeBubble;
-    private WindowManager.LayoutParams eyeParams;
-
-    private boolean isHidden = false;
-    private boolean isTableLocked = false;
-    private boolean isAllHidden = false;
-
-    private int barStartX, barStartY;
-    private float touchStartX, touchStartY;
-
+    private static final int ST_MENU = 0;
+    private static final int ST_COMPACT = 1;
+    private static final int ST_ALL_HIDDEN = 2;
     private static final int HS = 150;
+
+    private static final String ICON_LOCK = "\uD83D\uDD12";
+    private static final String ICON_UNLOCK = "\uD83D\uDD13";
+    private static final String ICON_PALETTE = "\uD83C\uDFA8";
+    private static final String ICON_EYE = "\uD83D\uDC41";
+    private static final String ICON_MOVE = "\u2194";
+
+    private WindowManager wm;
+    private SharedPreferences prefs;
+    private LineOverlayView overlayView;
+
+    private FrameLayout menuRoot;
+    private LinearLayout controlBar;
+    private TextView btnHide, btnLock, btnTheme, btnEye, bubble;
+    private WindowManager.LayoutParams menuParams;
+
+    private boolean isTableLocked = false;
+    private int state = ST_MENU;
+    private int slop;
+
     private final View[] hv = new View[5];
     private final WindowManager.LayoutParams[] hp = new WindowManager.LayoutParams[5];
     private final float[] sx = new float[5], sy = new float[5];
@@ -51,14 +63,59 @@ public class OverlayService extends Service {
         }
     };
 
+    // Ketuk = klik, geser = pindahkan menu (berlaku untuk semua tombol dan bulatan)
+    private class DragTouch implements View.OnTouchListener {
+        private final Runnable onTap;
+        private float downRawX, downRawY;
+        private int startX, startY;
+        private boolean dragging;
+
+        DragTouch(Runnable onTap) { this.onTap = onTap; }
+
+        @Override
+        public boolean onTouch(View v, MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = ev.getRawX();
+                    downRawY = ev.getRawY();
+                    startX = menuParams.x;
+                    startY = menuParams.y;
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = ev.getRawX() - downRawX;
+                    float dy = ev.getRawY() - downRawY;
+                    if (!dragging && Math.abs(dx) < slop && Math.abs(dy) < slop) return true;
+                    dragging = true;
+                    menuParams.x = startX + (int) dx;
+                    menuParams.y = startY + (int) dy;
+                    clampPos();
+                    try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (dragging) savePos();
+                    else if (onTap != null) onTap.run();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) savePos();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         startMyForeground();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        prefs = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        slop = (int) (ViewConfiguration.get(this).getScaledTouchSlop() * 1.5f);
+        isTableLocked = prefs.getBoolean("table_locked", false);
 
         overlayView = new LineOverlayView(this);
-        isTableLocked = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getBoolean("table_locked", false);
         overlayView.setTableLocked(isTableLocked);
 
         WindowManager.LayoutParams lineParams = new WindowManager.LayoutParams(
@@ -68,52 +125,58 @@ public class OverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
         );
-        lineParams.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
         lineParams.alpha = 0.8f;
         wm.addView(overlayView, lineParams);
 
         for (int i = 1; i <= 4; i++) addHandle(i);
-        syncHandles();
 
+        // ===== menu: satu window berisi bar menu + bulatan =====
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
         controlBar.setBackgroundColor(Color.argb(190, 20, 24, 32));
         controlBar.setPadding(6, 6, 6, 6);
 
         btnHide = makeBtn("H");
-        btnLock = makeBtn(isTableLocked ? "\uD83D\uDD12" : "\uD83D\uDD13");
-        btnTheme = makeBtn("\uD83C\uDFA8");
-        btnEye = makeBtn("\uD83D\uDC41");
+        btnLock = makeBtn(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
+        btnTheme = makeBtn(ICON_PALETTE);
+        btnEye = makeBtn(ICON_EYE);
 
-        btnHide.setOnClickListener(v -> {
-            isHidden = !isHidden;
-            btnHide.setText(isHidden ? "S" : "H");
-            overlayView.setHidden(isHidden);
-            syncControlButtons();
-            syncHandles();
-        });
-
-        btnLock.setOnClickListener(v -> {
+        btnHide.setOnTouchListener(new DragTouch(() -> setState(ST_COMPACT)));
+        btnLock.setOnTouchListener(new DragTouch(() -> {
             isTableLocked = !isTableLocked;
-            getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().putBoolean("table_locked", isTableLocked).apply();
-            btnLock.setText(isTableLocked ? "\uD83D\uDD12" : "\uD83D\uDD13");
+            prefs.edit().putBoolean("table_locked", isTableLocked).apply();
+            btnLock.setText(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
             overlayView.setTableLocked(isTableLocked);
             syncHandles();
-        });
-
-        btnTheme.setOnClickListener(v -> overlayView.cycleTheme());
-
-        btnEye.setOnClickListener(v -> setAllHidden(true));
+        }));
+        btnTheme.setOnTouchListener(new DragTouch(() -> overlayView.cycleTheme()));
+        btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
+        controlBar.setOnTouchListener(new DragTouch(null));
 
         controlBar.addView(btnHide);
         controlBar.addView(btnLock);
         controlBar.addView(btnTheme);
         controlBar.addView(btnEye);
 
-        barParams = new WindowManager.LayoutParams(
+        bubble = new TextView(this);
+        bubble.setText(ICON_MOVE);
+        bubble.setTextColor(Color.WHITE);
+        bubble.setTextSize(18f);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setBackgroundColor(Color.argb(190, 20, 24, 32));
+        bubble.setPadding(28, 16, 28, 16);
+        bubble.setVisibility(View.GONE);
+        bubble.setOnTouchListener(new DragTouch(() -> setState(ST_MENU)));
+
+        menuRoot = new FrameLayout(this);
+        menuRoot.addView(controlBar);
+        menuRoot.addView(bubble);
+
+        menuParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -121,54 +184,12 @@ public class OverlayService extends Service {
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
         );
-        barParams.gravity = Gravity.TOP | Gravity.START;
-        barParams.x = 24;
-        barParams.y = 40;
+        menuParams.gravity = Gravity.TOP | Gravity.START;
+        menuParams.x = prefs.getInt("bar_x", 24);
+        menuParams.y = prefs.getInt("bar_y", 40);
+        wm.addView(menuRoot, menuParams);
 
-        controlBar.setOnTouchListener((v, ev) -> {
-            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                barStartX = barParams.x;
-                barStartY = barParams.y;
-                touchStartX = ev.getRawX();
-                touchStartY = ev.getRawY();
-                return false;
-            } else if (ev.getAction() == MotionEvent.ACTION_MOVE) {
-                int dx = (int) (ev.getRawX() - touchStartX);
-                int dy = (int) (ev.getRawY() - touchStartY);
-                if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
-                    barParams.x = barStartX + dx;
-                    barParams.y = barStartY + dy;
-                    wm.updateViewLayout(controlBar, barParams);
-                    return true;
-                }
-            }
-            return false;
-        });
-
-        wm.addView(controlBar, barParams);
-
-        eyeBubble = new TextView(this);
-        eyeBubble.setText("\uD83D\uDC41");
-        eyeBubble.setTextColor(Color.WHITE);
-        eyeBubble.setTextSize(16f);
-        eyeBubble.setGravity(Gravity.CENTER);
-        eyeBubble.setBackgroundColor(Color.argb(190, 20, 24, 32));
-        eyeBubble.setPadding(24, 14, 24, 14);
-        eyeBubble.setVisibility(View.GONE);
-        eyeBubble.setOnClickListener(v -> setAllHidden(false));
-
-        eyeParams = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT
-        );
-        eyeParams.gravity = Gravity.TOP | Gravity.START;
-        eyeParams.x = 24;
-        eyeParams.y = 40;
-        wm.addView(eyeBubble, eyeParams);
+        setState(ST_MENU);
 
         IntentFilter filter = new IntentFilter(MainActivity.ACTION_RELOAD);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -178,18 +199,31 @@ public class OverlayService extends Service {
         }
     }
 
-    private void setAllHidden(boolean hideAll) {
-        isAllHidden = hideAll;
-        overlayView.setHidden(hideAll || isHidden);
-        controlBar.setVisibility(hideAll ? View.GONE : View.VISIBLE);
-        eyeBubble.setVisibility(hideAll ? View.VISIBLE : View.GONE);
+    private void setState(int s) {
+        state = s;
+        boolean menu = (s == ST_MENU);
+        controlBar.setVisibility(menu ? View.VISIBLE : View.GONE);
+        bubble.setVisibility(menu ? View.GONE : View.VISIBLE);
+        bubble.setText(s == ST_ALL_HIDDEN ? ICON_EYE : ICON_MOVE);
+        overlayView.setHidden(s == ST_ALL_HIDDEN);
         syncHandles();
+        menuRoot.post(() -> {
+            clampPos();
+            try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+        });
     }
 
-    private void syncControlButtons() {
-        int extraVis = isHidden ? View.GONE : View.VISIBLE;
-        btnLock.setVisibility(extraVis);
-        btnTheme.setVisibility(extraVis);
+    private void clampPos() {
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int w = menuRoot.getWidth();
+        int h = menuRoot.getHeight();
+        menuParams.x = Math.max(0, Math.min(menuParams.x, Math.max(0, sw - w)));
+        menuParams.y = Math.max(0, Math.min(menuParams.y, Math.max(0, sh - h)));
+    }
+
+    private void savePos() {
+        prefs.edit().putInt("bar_x", menuParams.x).putInt("bar_y", menuParams.y).apply();
     }
 
     private void addHandle(final int id) {
@@ -230,7 +264,7 @@ public class OverlayService extends Service {
     private void syncHandles() {
         for (int id = 1; id <= 4; id++) {
             if (hv[id] == null) continue;
-            boolean show = !isAllHidden && !isHidden && (id <= 2 || !isTableLocked);
+            boolean show = state != ST_ALL_HIDDEN && (id <= 2 || !isTableLocked);
             hv[id].setVisibility(show ? View.VISIBLE : View.GONE);
             if (show) {
                 hp[id].x = (int) (overlayView.px(id) - HS / 2f);
@@ -248,7 +282,7 @@ public class OverlayService extends Service {
         tv.setTextColor(Color.WHITE);
         tv.setTextSize(15f);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(20, 12, 20, 12);
+        tv.setPadding(22, 14, 22, 14);
         return tv;
     }
 
@@ -263,7 +297,7 @@ public class OverlayService extends Service {
         }
         Notification notification = new Notification.Builder(this, channelId)
                 .setContentTitle("Pool Line Overlay Aktif")
-                .setContentText("Pantul nempel meja, ghost ball & pita bayangan aktif")
+                .setContentText("H = lipat menu, geser tombol mana pun untuk memindahkan menu")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
@@ -276,8 +310,7 @@ public class OverlayService extends Service {
         try { unregisterReceiver(reloadReceiver); } catch (Exception ignored) {}
         for (View h : hv) if (h != null) try { wm.removeView(h); } catch (Exception ignored) {}
         try { if (overlayView != null && wm != null) wm.removeView(overlayView); } catch (Exception ignored) {}
-        try { if (controlBar != null && wm != null) wm.removeView(controlBar); } catch (Exception ignored) {}
-        try { if (eyeBubble != null && wm != null) wm.removeView(eyeBubble); } catch (Exception ignored) {}
+        try { if (menuRoot != null && wm != null) wm.removeView(menuRoot); } catch (Exception ignored) {}
     }
 
     @Override
