@@ -31,6 +31,7 @@ public class LineOverlayView extends View {
         pPocket.setStyle(Paint.Style.STROKE);
         pHandle.setStyle(Paint.Style.STROKE);
         loadPrefs();
+        loadMapping();
     }
 
     public void loadPrefs() {
@@ -42,6 +43,30 @@ public class LineOverlayView extends View {
         showPockets = prefs.getBoolean("show_pockets", true);
         useHandle = prefs.getBoolean("use_handle", true);
         themeIdx = prefs.getInt("theme_idx", 0) % MainActivity.THEME_COLORS.length;
+    }
+
+    public void loadMapping() {
+        tLeft = prefs.getFloat("map_t_left", 220f);
+        tTop = prefs.getFloat("map_t_top", 260f);
+        tRight = prefs.getFloat("map_t_right", 1900f);
+        tBottom = prefs.getFloat("map_t_bottom", 920f);
+        cueX = prefs.getFloat("map_cue_x", 620f);
+        cueY = prefs.getFloat("map_cue_y", 600f);
+        objX = prefs.getFloat("map_obj_x", 1150f);
+        objY = prefs.getFloat("map_obj_y", 520f);
+    }
+
+    public void saveMapping() {
+        prefs.edit()
+                .putFloat("map_t_left", tLeft)
+                .putFloat("map_t_top", tTop)
+                .putFloat("map_t_right", tRight)
+                .putFloat("map_t_bottom", tBottom)
+                .putFloat("map_cue_x", cueX)
+                .putFloat("map_cue_y", cueY)
+                .putFloat("map_obj_x", objX)
+                .putFloat("map_obj_y", objY)
+                .apply();
     }
 
     public float getSens() { return sensitivity; }

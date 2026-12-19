@@ -101,6 +101,7 @@ public class OverlayService extends Service {
         btnTheme.setOnClickListener(v -> overlayView.cycleTheme());
 
         btnSet.setOnClickListener(v -> {
+            overlayView.saveMapping();
             Intent i = new Intent(this, MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
@@ -183,6 +184,8 @@ public class OverlayService extends Service {
                         sx[id] + (ev.getRawX() - downX) * s,
                         sy[id] + (ev.getRawY() - downY) * s);
                 syncHandles();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                overlayView.saveMapping();
             }
             return true;
         });
@@ -223,7 +226,7 @@ public class OverlayService extends Service {
         }
         Notification notification = new Notification.Builder(this, channelId)
                 .setContentTitle("Pool Line Overlay Aktif")
-                .setContentText("🔒 = kunci ukuran meja, layar & garis tetap bisa disentuh")
+                .setContentText("Mapping tersimpan otomatis saat dilepas")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
@@ -232,6 +235,7 @@ public class OverlayService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        try { if (overlayView != null) overlayView.saveMapping(); } catch (Exception ignored) {}
         try { unregisterReceiver(reloadReceiver); } catch (Exception ignored) {}
         for (View h : hv) if (h != null) try { wm.removeView(h); } catch (Exception ignored) {}
         try { if (overlayView != null && wm != null) wm.removeView(overlayView); } catch (Exception ignored) {}
