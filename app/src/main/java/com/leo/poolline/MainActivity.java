@@ -35,13 +35,14 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(48, 80, 48, 80);
+        layout.setPadding(dp(20), dp(24), dp(20), dp(24));
 
         TextView title = new TextView(this);
         title.setText("Pool Line Overlay");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(22f);
-        title.setPadding(0, 0, 0, 24);
+        title.setTextSize(26f);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setPadding(0, 0, 0, dp(20));
         layout.addView(title);
 
         Button btnStart = new Button(this);
@@ -112,6 +113,10 @@ public class MainActivity extends AppCompatActivity {
         setContentView(scroll);
     }
 
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private void refreshPreview() {
         if (colorPreview == null) return;
         float[] hsv = new float[]{prefs.getInt("color_hue", 150), prefs.getInt("color_sat", 100) / 100f, 1f};
@@ -123,7 +128,8 @@ public class MainActivity extends AppCompatActivity {
         tv.setText(text);
         tv.setTextColor(Color.rgb(0, 220, 140));
         tv.setTextSize(13f);
-        tv.setPadding(0, 36, 0, 0);
+        tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tv.setPadding(0, dp(24), 0, 0);
         p.addView(tv);
     }
 
@@ -132,7 +138,7 @@ public class MainActivity extends AppCompatActivity {
         TextView tv = new TextView(this);
         tv.setText(label + ": " + val + unit);
         tv.setTextColor(Color.LTGRAY);
-        tv.setPadding(0, 20, 0, 4);
+        tv.setPadding(0, dp(14), 0, dp(4));
         p.addView(tv);
 
         SeekBar sb = new SeekBar(this);
@@ -157,7 +163,7 @@ public class MainActivity extends AppCompatActivity {
         sw.setText(label);
         sw.setTextColor(Color.WHITE);
         sw.setChecked(prefs.getBoolean(key, def));
-        sw.setPadding(0, 16, 0, 16);
+        sw.setPadding(0, dp(12), 0, dp(12));
         sw.setOnCheckedChangeListener((b, checked) -> {
             prefs.edit().putBoolean(key, checked).apply();
             notifyOverlay();

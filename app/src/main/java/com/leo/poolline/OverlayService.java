@@ -138,7 +138,7 @@ public class OverlayService extends Service {
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
         controlBar.setBackgroundColor(Color.argb(190, 20, 24, 32));
-        controlBar.setPadding(6, 6, 6, 6);
+        controlBar.setPadding(dp(4), dp(4), dp(4), dp(4));
 
         btnHide = makeBtn("H");
         btnLock = makeBtn(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
@@ -168,7 +168,7 @@ public class OverlayService extends Service {
         bubble.setTextSize(18f);
         bubble.setGravity(Gravity.CENTER);
         bubble.setBackgroundColor(Color.argb(190, 20, 24, 32));
-        bubble.setPadding(28, 16, 28, 16);
+        bubble.setPadding(dp(20), dp(12), dp(20), dp(12));
         bubble.setVisibility(View.GONE);
         bubble.setOnTouchListener(new DragTouch(() -> setState(ST_MENU)));
 
@@ -276,13 +276,17 @@ public class OverlayService extends Service {
         }
     }
 
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private TextView makeBtn(String label) {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextColor(Color.WHITE);
         tv.setTextSize(15f);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(22, 14, 22, 14);
+        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
         return tv;
     }
 
@@ -295,7 +299,9 @@ public class OverlayService extends Service {
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(channel);
         }
-        Notification notification = new Notification.Builder(this, channelId)
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, channelId) : new Notification.Builder(this);
+        Notification notification = builder
                 .setContentTitle("Pool Line Overlay Aktif")
                 .setContentText("H = lipat menu, geser tombol mana pun untuk memindahkan menu")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
