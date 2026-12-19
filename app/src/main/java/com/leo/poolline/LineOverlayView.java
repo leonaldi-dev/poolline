@@ -148,6 +148,8 @@ public class LineOverlayView extends View {
         objX = Math.max(mnX, Math.min(mxX, objX));
         objY = Math.max(mnY, Math.min(mxY, objY));
     }
+    public int getBaseColor() { return baseColor; }
+
     public void cycleTheme() {
         hue = (hue + 30) % 361;
         prefs.edit().putInt("color_hue", hue).apply();
