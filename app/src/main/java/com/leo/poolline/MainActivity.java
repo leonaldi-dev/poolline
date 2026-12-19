@@ -79,10 +79,9 @@ public class MainActivity extends AppCompatActivity {
         btnStop.setOnClickListener(v -> stopService(new Intent(this, OverlayService.class)));
         layout.addView(btnStop);
 
-        addSlider(layout, "Ketebalan Garis", "line_width", 1, 15, 3, "px");
-        addSlider(layout, "Transparansi Garis", "line_alpha", 30, 255, 220, "");
-        addSlider(layout, "Ukuran Lingkaran Bola", "ball_radius", 12, 65, 24, "px");
-        addSlider(layout, "Jarak Aman Ban (Cushion)", "cushion_pad", 0, 45, 18, "px");
+        addSlider(layout, "Ketebalan Garis", "line_width", 1, 15, 4, "px");
+        addSlider(layout, "Transparansi Garis", "line_alpha", 30, 255, 235, "");
+        addSlider(layout, "Ukuran Lingkaran Bola", "ball_radius", 12, 65, 26, "px");
         addSlider(layout, "Sensitivitas Geser (x0.1)", "sensitivity", 3, 20, 10, "");
         addSlider(layout, "Jumlah Pantulan (Banks)", "max_banks", 0, 4, 2, " rail");
 

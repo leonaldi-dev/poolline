@@ -11,7 +11,7 @@ public class LineOverlayView extends View {
     private boolean isHidden = false;
     private boolean isTableLocked = false;
 
-    private float lineWidth = 3.5f, ballRadius = 26f, sensitivity = 1.0f;
+    private float lineWidth = 4f, ballRadius = 26f, sensitivity = 1.0f;
     private int lineAlpha = 235, maxBanks = 2, themeIdx = 0;
     private boolean showPockets = true, useHandle = true;
     private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
@@ -128,7 +128,6 @@ public class LineOverlayView extends View {
         super.onDraw(canvas);
         if (isHidden) return;
 
-        // Batas meja nempel persis ke mapping sudut meja
         pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
         pTable.setStrokeWidth(2.5f);
         canvas.drawRect(tLeft, tTop, tRight, tBottom, pTable);
@@ -140,7 +139,6 @@ public class LineOverlayView extends View {
             canvas.drawCircle(tRight, tBottom, 16f, pMarker);
         }
 
-        // Pita bayangan transparan agak tebal + garis tajam mencolok
         pBand.setColor(tc(Math.max(36, lineAlpha / 4)));
         pBand.setStrokeWidth(Math.max(14f, lineWidth * 4.5f));
         pLine.setColor(tc(lineAlpha));
@@ -158,14 +156,12 @@ public class LineOverlayView extends View {
             float ux = dx / len, uy = dy / len;
             drawAimSegment(canvas, cueX, cueY, objX, objY);
 
-            // Lingkaran ghost ball di sisi lanjutan arah bidik (mengikuti ukuran lingkaran bola)
             float gx = objX + ux * (ballRadius * 2f);
             float gy = objY + uy * (ballRadius * 2f);
-            pGhost.setColor(tc(Math.max(90, lineAlpha / 2)));
+            pGhost.setColor(tc(Math.max(95, lineAlpha / 2)));
             pGhost.setStrokeWidth(Math.max(2f, lineWidth * 0.75f));
             canvas.drawCircle(gx, gy, ballRadius, pGhost);
 
-            // Pantulan (banks) nempel langsung ke batas meja
             float cx = objX, cy = objY, rdx = ux, rdy = uy;
             for (int b = 0; b <= maxBanks; b++) {
                 float tMin = Float.MAX_VALUE;
