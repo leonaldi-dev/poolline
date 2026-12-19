@@ -17,6 +17,7 @@ public class LineOverlayView extends View {
     private int baseColor = Color.GREEN;
     private boolean showPockets = true, useHandle = true, drawBand = true;
     private boolean outlineOn = true, showBounceMarks = false;
+    private boolean clampBalls = true;
     private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
     private float cueX = 620f, cueY = 600f, objX = 1150f, objY = 520f;
 
@@ -78,6 +79,8 @@ public class LineOverlayView extends View {
         outlineOn = prefs.getBoolean("outline_on", true);
         outlineW = prefs.getInt("outline_w", 2);
         showBounceMarks = prefs.getBoolean("show_bounce_marks", false);
+        clampBalls = prefs.getBoolean("clamp_balls", true);
+        applyClamp();
         float hd = prefs.getInt("handle_dist", 100);
         hOffX = hd * 0.7071f;
         hOffY = hd * 0.7071f;
@@ -95,6 +98,7 @@ public class LineOverlayView extends View {
         cueY = prefs.getFloat("map_cue_y", 600f);
         objX = prefs.getFloat("map_obj_x", 1150f);
         objY = prefs.getFloat("map_obj_y", 520f);
+        applyClamp();
     }
 
     public void saveMapping() {
@@ -131,9 +135,19 @@ public class LineOverlayView extends View {
         else if (id == 2) { objX = x - ox; objY = y - oy; }
         else if (id == 3) { tLeft = x; tTop = y; }
         else { tRight = x; tBottom = y; }
+        applyClamp();
         invalidate();
     }
 
+    private void applyClamp() {
+        if (!clampBalls) return;
+        float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
+        float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
+        cueX = Math.max(mnX, Math.min(mxX, cueX));
+        cueY = Math.max(mnY, Math.min(mxY, cueY));
+        objX = Math.max(mnX, Math.min(mxX, objX));
+        objY = Math.max(mnY, Math.min(mxY, objY));
+    }
     public void cycleTheme() {
         hue = (hue + 30) % 361;
         prefs.edit().putInt("color_hue", hue).apply();
@@ -251,6 +265,7 @@ public class LineOverlayView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (isHidden) return;
+        applyClamp();
 
         final float r = ballRadius;
         final float minX = Math.min(tLeft, tRight);
@@ -304,17 +319,17 @@ public class LineOverlayView extends View {
                 float tx = Float.MAX_VALUE, ty = Float.MAX_VALUE;
                 if (rdx > 1e-5f) {
                     float t = (cR - cx) / rdx;
-                    if (t > 0.5f) tx = t;
+                    if (t > 0.5f) tx = t; else if (cx >= minX && cx <= maxX) tx = 0f;
                 } else if (rdx < -1e-5f) {
                     float t = (cL - cx) / rdx;
-                    if (t > 0.5f) tx = t;
+                    if (t > 0.5f) tx = t; else if (cx >= minX && cx <= maxX) tx = 0f;
                 }
                 if (rdy > 1e-5f) {
                     float t = (cB - cy) / rdy;
-                    if (t > 0.5f) ty = t;
+                    if (t > 0.5f) ty = t; else if (cy >= minY && cy <= maxY) ty = 0f;
                 } else if (rdy < -1e-5f) {
                     float t = (cT - cy) / rdy;
-                    if (t > 0.5f) ty = t;
+                    if (t > 0.5f) ty = t; else if (cy >= minY && cy <= maxY) ty = 0f;
                 }
 
                 float t = Math.min(tx, ty);

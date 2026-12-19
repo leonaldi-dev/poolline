@@ -106,6 +106,7 @@ public class MainActivity extends AppCompatActivity {
         addSwitch(layout, "Bulatan Penggeser (Anti Ketutup Jempol)", "use_handle", true);
         addSlider(layout, "Jarak Bulatan Penggeser", "handle_dist", 50, 160, 100, " px", null);
         addSwitch(layout, "Tanda Titik Pantul", "show_bounce_marks", false);
+        addSwitch(layout, "Batasi Bola di Dalam Kotak Putih", "clamp_balls", true);
 
         scroll.addView(layout);
         setContentView(scroll);
