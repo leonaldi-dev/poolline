@@ -27,4 +27,9 @@ android {
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
+    constraints {
+        implementation('org.jetbrains.kotlin:kotlin-stdlib:1.8.22') {
+            because 'kotlin-stdlib-jdk7 and kotlin-stdlib-jdk8 are now part of kotlin-stdlib'
+        }
+    }
 }
