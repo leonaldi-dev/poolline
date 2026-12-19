@@ -219,7 +219,7 @@ public class OverlayService extends Service {
         controlBar.setVisibility(menu ? View.VISIBLE : View.GONE);
         bubble.setVisibility(menu ? View.GONE : View.VISIBLE);
         bubble.setText(s == ST_ALL_HIDDEN ? ICON_EYE : ICON_MOVE);
-        overlayView.setHidden(s == ST_ALL_HIDDEN);
+        overlayView.setHidden(false);
         syncHandles();
         menuRoot.post(() -> {
             clampPos();
@@ -287,7 +287,7 @@ public class OverlayService extends Service {
     private void syncHandles() {
         for (int id = 1; id <= 4; id++) {
             if (hv[id] == null) continue;
-            boolean show = state != ST_ALL_HIDDEN && (id <= 2 || !isTableLocked);
+            boolean show = (id <= 2 || !isTableLocked);
             hv[id].setVisibility(show ? View.VISIBLE : View.GONE);
             if (show) {
                 hp[id].x = (int) (overlayView.px(id) - HS / 2f);
