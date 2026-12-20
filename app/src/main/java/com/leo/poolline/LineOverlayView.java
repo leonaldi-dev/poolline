@@ -287,6 +287,7 @@ public class LineOverlayView extends View {
         stickerBox.set(minX, minY, maxX, maxY);
         stickerRenderer.draw(canvas, stickerBox);
 
+
         // kotak putih hanya tampil saat meja belum dikunci
         if (!isTableLocked) {
             pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
