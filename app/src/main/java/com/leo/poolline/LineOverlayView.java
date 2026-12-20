@@ -288,6 +288,7 @@ public class LineOverlayView extends View {
             pTable.setStrokeWidth(2.5f);
             canvas.drawRect(minX, minY, maxX, maxY, pTable);
         stickerRenderer.syncWithPrimaryColor(pLine.getColor());
+        stickerRenderer.syncWithPrimaryColor(pLine.getColor());
         stickerRenderer.draw(canvas, new android.graphics.RectF(minX, minY, maxX, maxY));
             pMarker.setStyle(Paint.Style.FILL);
             pMarker.setColor(Color.argb(210, 255, 255, 255));
@@ -348,7 +349,7 @@ public class LineOverlayView extends View {
 
                 float hx = cx + rdx * t;
                 float hy = cy + rdy * t;
-                if (showBounceLines) { drawAimSegment(canvas, cx, cy, hx, hy); }
+        if (showBounceLines) { drawAimSegment(canvas, cx, cy, hx, hy); } }
                 if (!hit || b == maxBanks) break;
 
                 boolean hitX = tx <= ty + 0.01f;
@@ -388,6 +389,7 @@ public class LineOverlayView extends View {
         }
     }
 
+    
     private void drawH(Canvas c, float bx, float by, int col) {
         float hx = bx + hOffX;
         float hy = by + hOffY;
@@ -400,10 +402,9 @@ public class LineOverlayView extends View {
         pHandleFill.setColor(Color.argb(70, rr, gg, bb));
         if (dist > ballRadius + 22f) {
             c.drawLine(bx + ux * ballRadius, by + uy * ballRadius, hx - ux * 22f, hy - uy * 22f, pHandleBorder);
-        }
+
         c.drawCircle(hx, hy, 22f, pHandleFill);
         c.drawCircle(hx, hy, 22f, pHandleBorder);
-    }
 
     public void clampToViewport(int vw, int vh) {
         if (vw <= 0 || vh <= 0) return;
@@ -424,7 +425,6 @@ public class LineOverlayView extends View {
             tRight = cx + nw;
             tTop = cy - nh;
             tBottom = cy + nh;
-        }
 
         float dx = 0f, dy = 0f;
         float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
@@ -442,13 +442,10 @@ public class LineOverlayView extends View {
         objX = Math.max(pad, Math.min(vw - pad, objX));
         objY = Math.max(pad, Math.min(vh - pad, objY));
         invalidate();
-    }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w > 0 && h > 0) {
             clampToViewport(w, h);
-        }
-    }
-}
+}}}}}

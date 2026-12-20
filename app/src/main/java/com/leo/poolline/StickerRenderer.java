@@ -40,9 +40,6 @@ public class StickerRenderer {
         subPaint.setColor(Color.argb(65, r, g, b));
     }
 
-    /**
-     * Menggambar pola "Sticker" statis yang rapi dan simetris mengikuti kotak putih meja.
-     */
     public void draw(Canvas canvas, RectF box) {
         if (!enabled || box == null || box.width() <= 10f || box.height() <= 10f) {
             return;
@@ -66,7 +63,6 @@ public class StickerRenderer {
 
         float tick = Math.max(8f, Math.min(w, h) * 0.035f);
 
-        // Garis grid teratur + tick mark di tepi kotak putih
         for (int i = 1; i < cols; i++) {
             canvas.drawLine(xs[i], t, xs[i], b, subPaint);
             canvas.drawLine(xs[i], t - tick, xs[i], t, mainPaint);
@@ -78,7 +74,6 @@ public class StickerRenderer {
             canvas.drawLine(r, ys[j], r + tick, ys[j], mainPaint);
         }
 
-        // Garis silang utama & tengah (simetris)
         float midX = (l + r) * 0.5f;
         float midY = (t + b) * 0.5f;
         canvas.drawLine(l, t, r, b, mainPaint);
@@ -86,7 +81,6 @@ public class StickerRenderer {
         canvas.drawLine(midX, t, midX, b, subPaint);
         canvas.drawLine(l, midY, r, midY, subPaint);
 
-        // Pola pantulan simetris (1-step & 2-step terukur agar tidak menumpuk berantakan)
         for (int i = 0; i <= cols; i++) {
             if (i + 2 <= cols) {
                 canvas.drawLine(xs[i], t, xs[i + 2], b, mainPaint);
