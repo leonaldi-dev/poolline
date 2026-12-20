@@ -155,6 +155,7 @@ public class OverlayService extends Service {
             prefs.edit().putBoolean("table_locked", isTableLocked).apply();
             btnLock.setText(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
             overlayView.setTableLocked(isTableLocked);
+            if (overlayView != null) overlayView.saveMapping();
             syncHandles();
         }));
         btnTheme.setOnTouchListener(new DragTouch(() -> { overlayView.cycleTheme(); updateBubbleColor(); }));
@@ -367,6 +368,12 @@ bubbleBg = new GradientDrawable();
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         startForeground(1, notification);
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        try { if (overlayView != null) overlayView.saveMapping(); } catch (Exception ignored) {}
     }
 
     @Override

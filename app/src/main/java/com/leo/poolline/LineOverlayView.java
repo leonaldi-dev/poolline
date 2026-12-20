@@ -109,6 +109,7 @@ public class LineOverlayView extends View {
     }
 
     public void saveMapping() {
+        applyClamp();
         prefs.edit()
                 .putFloat("map_t_left", tLeft)
                 .putFloat("map_t_top", tTop)
@@ -118,7 +119,8 @@ public class LineOverlayView extends View {
                 .putFloat("map_cue_y", cueY)
                 .putFloat("map_obj_x", objX)
                 .putFloat("map_obj_y", objY)
-                .apply();
+                .putBoolean("table_locked", isTableLocked)
+                .commit();
     }
 
     public float getSens() { return sensitivity; }
