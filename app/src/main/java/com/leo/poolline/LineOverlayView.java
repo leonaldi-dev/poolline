@@ -12,6 +12,7 @@ public class LineOverlayView extends View {
     private boolean showBounceLines = true;
     private final StickerRenderer stickerRenderer = new StickerRenderer();
     private boolean isTableLocked = false;
+    private final android.graphics.RectF stickerBox = new android.graphics.RectF();
 
     private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f;
     private float pocketW = 80f, outlineW = 2f, hOffX = 70.7f, hOffY = 70.7f;
@@ -282,14 +283,15 @@ public class LineOverlayView extends View {
         final float minY = Math.min(tTop, tBottom);
         final float maxY = Math.max(tTop, tBottom);
 
+        stickerRenderer.syncWithPrimaryColor(baseColor);
+        stickerBox.set(minX, minY, maxX, maxY);
+        stickerRenderer.draw(canvas, stickerBox);
+
         // kotak putih hanya tampil saat meja belum dikunci
         if (!isTableLocked) {
             pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
             pTable.setStrokeWidth(2.5f);
             canvas.drawRect(minX, minY, maxX, maxY, pTable);
-        stickerRenderer.syncWithPrimaryColor(pLine.getColor());
-        stickerRenderer.syncWithPrimaryColor(pLine.getColor());
-        stickerRenderer.draw(canvas, new android.graphics.RectF(minX, minY, maxX, maxY));
             pMarker.setStyle(Paint.Style.FILL);
             pMarker.setColor(Color.argb(210, 255, 255, 255));
             canvas.drawCircle(tLeft, tTop, 16f, pMarker);

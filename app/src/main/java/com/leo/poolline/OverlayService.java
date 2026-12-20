@@ -167,14 +167,15 @@ public class OverlayService extends Service {
         controlBar.addView(btnEye);
 
         btnSticker = makeBtn("STK");
+        overlayView.getStickerRenderer().setLevel(prefs.getInt("sticker_level", 0));
+        updateStickerButton();
         btnSticker.setOnTouchListener(new DragTouch(() -> {
             StickerRenderer sr = overlayView.getStickerRenderer();
-            boolean next = !sr.isEnabled();
-            sr.setEnabled(next);
-            btnSticker.setAlpha(next ? 1.0f : 0.45f);
+            sr.cycleLevel();
+            prefs.edit().putInt("sticker_level", sr.getLevel()).apply();
+            updateStickerButton();
             overlayView.invalidate();
         }));
-        btnSticker.setAlpha(0.45f);
         controlBar.addView(btnSticker);
 btnLinesToggle = makeBtn("LINE");
         btnLinesToggle.setOnTouchListener(new DragTouch(() -> {
@@ -224,6 +225,13 @@ bubbleBg = new GradientDrawable();
         } else {
             registerReceiver(reloadReceiver, filter);
         }
+    }
+
+    private void updateStickerButton() {
+        if (btnSticker == null || overlayView == null) return;
+        int lv = overlayView.getStickerRenderer().getLevel();
+        btnSticker.setText(lv > 0 ? "STK" + lv : "STK");
+        btnSticker.setAlpha(lv > 0 ? 1.0f : 0.45f);
     }
 
     private void updateBubbleColor() {
