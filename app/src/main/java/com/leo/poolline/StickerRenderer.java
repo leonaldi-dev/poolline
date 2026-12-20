@@ -5,61 +5,71 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 
+import java.util.Arrays;
+
 /**
- * Pola "plastik bantu" 8 Ball Pool khusus 1 pantulan (diamond system).
- * Level 0 = mati, 1..5 = makin rapat (hanya garis langsung + cermin V 1 pantul).
+ * STK baru - 8 Ball Pool.
+ * Panduan diamond, jalur langsung, dan satu pantulan.
+ *
+ * Level 0: mati
+ * Level 1: diamond utama
+ * Level 2: diamond utama + pantulan
+ * Level 3: diamond utama + titik menengah
+ * Level 4: diamond utama + titik menengah + pantulan
+ * Level 5: seluruh titik dan jalur pantulan
  */
 public class StickerRenderer {
 
     public static final int MAX_LEVEL = 5;
 
-    private static final float[] LEVEL_MUL = {0f, 1.00f, 0.92f, 0.80f, 0.68f, 0.56f};
-    private static final int G_MIRROR = 0, G_FINE = 1, G_SIDE = 2, G_CORNER = 3, G_TICK = 4;
-    private static final int GROUPS = 5;
+    private static final float TABLE_U = 8f;
+    private static final float TABLE_V = 4f;
+    private static final float EPS = 0.00001f;
 
-    private static final float[] A_FACTOR = {0.78f, 0.62f, 0.78f, 1.00f, 1.00f};
-    private static final float[] W_FACTOR = {0.82f, 0.75f, 0.90f, 1.00f, 1.40f};
+    private static final int MIRROR = 0;
+    private static final int DIRECT = 1;
+    private static final int TICK = 2;
+    private static final int GROUPS = 3;
 
-    // tingkat titik: 0 = diamond penuh, 1 = setengah, 2 = seperempat
-    private static final int[] DIRECT_LV = {1, 3, 5};
-    private static final int[] MIRROR_LV = {2, 4, 5};
-    private static final float[] TICK_F = {1.00f, 0.55f, 0.30f};
-
-    private static final float TU = 8f, TV = 4f;
-    private static final float INF = 1e9f;
-    private static final float[][] POCKET = {{0, 0}, {8, 0}, {0, 4}, {8, 4}, {4, 0}, {4, 4}};
+    private static final float[][] POCKETS = {
+        {0f, 0f}, {4f, 0f}, {8f, 0f},
+        {0f, 4f}, {4f, 4f}, {8f, 4f}
+    };
 
     private final Paint[] paints = new Paint[GROUPS];
-    private final float[][] arr = {
-            new float[1280], new float[1024], new float[400], new float[400], new float[400]
-    };
-    private final int[] len = new int[GROUPS];
+    private final float[][] lines = new float[GROUPS][];
+    private final int[] lengths = new int[GROUPS];
 
     private int level = 0;
     private int rgb = 0x00FF99;
-    private int colorMode = 0;      // 0 ikut warna utama
-    private float baseWidth = 1.5f;
+    private int colorMode = 0;
     private int baseAlpha = 160;
+    private float baseWidth = 1.5f;
 
+    private float left, top, width, height;
+    private float tickU, tickV;
+    private boolean landscape;
     private int builtLevel = -1;
-    private float cL, cT, cR, cB;
-    private boolean land;
-    private float bl, bt, bw, bh, tkU, tkV;
+    private float oldL, oldT, oldR, oldB;
 
     public StickerRenderer() {
         for (int i = 0; i < GROUPS; i++) {
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
             paints[i] = p;
+            lines[i] = new float[256];
         }
         applyPaints();
     }
 
-    public int getLevel() { return level; }
+    public int getLevel() {
+        return level;
+    }
 
-    public void setLevel(int lv) {
-        level = Math.max(0, Math.min(MAX_LEVEL, lv));
+    public void setLevel(int value) {
+        level = Math.max(0, Math.min(MAX_LEVEL, value));
         builtLevel = -1;
         applyPaints();
     }
@@ -68,145 +78,274 @@ public class StickerRenderer {
         setLevel((level + 1) % (MAX_LEVEL + 1));
     }
 
-    public boolean isEnabled() { return level > 0; }
-
-    public void setEnabled(boolean en) {
-        setLevel(en ? (level > 0 ? level : 1) : 0);
+    public boolean isEnabled() {
+        return level > 0;
     }
 
-    public void syncWithPrimaryColor(int primaryColor) {
-        int c = primaryColor & 0x00FFFFFF;
-        if (c == rgb) return;
-        rgb = c;
+    public void setEnabled(boolean enabled) {
+        setLevel(enabled ? Math.max(1, level) : 0);
+    }
+
+    public void syncWithPrimaryColor(int color) {
+        int value = color & 0x00FFFFFF;
+        if (value == rgb) return;
+        rgb = value;
         applyPaints();
     }
 
-    public void configure(int colorMode, int widthSteps, int alpha) {
-        this.colorMode = Math.max(0, Math.min(5, colorMode));
-        this.baseWidth = Math.max(1, Math.min(10, widthSteps)) * 0.5f;
-        this.baseAlpha = Math.max(20, Math.min(255, alpha));
+    public void configure(int mode, int widthSteps, int alpha) {
+        colorMode = Math.max(0, Math.min(5, mode));
+        baseWidth = Math.max(1, Math.min(10, widthSteps)) * 0.5f;
+        baseAlpha = Math.max(20, Math.min(255, alpha));
         applyPaints();
     }
 
     private void applyPaints() {
-        float m = LEVEL_MUL[level];
-        int dir, mir;
+        int directColor;
+        int mirrorColor;
+
         switch (colorMode) {
-            case 1: dir = 0x3B82F6; mir = 0xEF4444; break;
-            case 2: dir = 0x3B82F6; mir = 0x3B82F6; break;
-            case 3: dir = 0xEF4444; mir = 0xEF4444; break;
-            case 4: dir = 0x000000; mir = 0x000000; break;
-            case 5: dir = 0xFFFFFF; mir = 0xFFFFFF; break;
-            default: dir = rgb; mir = rgb; break;
+            case 1:
+                directColor = 0x3B82F6;
+                mirrorColor = 0xEF4444;
+                break;
+            case 2:
+                directColor = mirrorColor = 0x3B82F6;
+                break;
+            case 3:
+                directColor = mirrorColor = 0xEF4444;
+                break;
+            case 4:
+                directColor = mirrorColor = 0x000000;
+                break;
+            case 5:
+                directColor = mirrorColor = 0xFFFFFF;
+                break;
+            default:
+                directColor = mirrorColor = rgb;
+                break;
         }
-        for (int i = 0; i < GROUPS; i++) {
-            int c = (i == G_MIRROR) ? mir : dir;
-            int a = (i == G_TICK) ? Math.max(120, baseAlpha) : (int) (baseAlpha * A_FACTOR[i] * m);
-            a = Math.max(0, Math.min(255, a));
-            paints[i].setColor(Color.argb(a, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
-            float w = baseWidth * W_FACTOR[i];
-            paints[i].setStrokeWidth(i == G_TICK ? Math.max(2f, w) : Math.max(0.8f, w));
-        }
+
+        setPaint(MIRROR, mirrorColor, 0.72f, 1.0f);
+        setPaint(DIRECT, directColor, 0.88f, 0.85f);
+        setPaint(TICK, directColor, 1.0f, 1.35f);
     }
 
-    private void add(int g, float u1, float v1, float u2, float v2) {
-        float[] a = arr[g];
-        int n = len[g];
-        if (n + 4 > a.length) return;
-        if (land) {
-            a[n] = bl + u1 / TU * bw;
-            a[n + 1] = bt + v1 / TV * bh;
-            a[n + 2] = bl + u2 / TU * bw;
-            a[n + 3] = bt + v2 / TV * bh;
+    private void setPaint(int group, int color, float alphaFactor,
+                          float widthFactor) {
+        int alpha = Math.max(0, Math.min(255,
+            Math.round(baseAlpha * alphaFactor)));
+
+        paints[group].setColor(Color.argb(
+            alpha,
+            Color.red(color),
+            Color.green(color),
+            Color.blue(color)
+        ));
+
+        paints[group].setStrokeWidth(
+            Math.max(0.8f, baseWidth * widthFactor)
+        );
+    }
+
+    private void add(int group, float u1, float v1,
+                     float u2, float v2) {
+        if (group < 0 || group >= GROUPS) return;
+
+        int n = lengths[group];
+
+        if (n + 4 > lines[group].length) {
+            lines[group] = Arrays.copyOf(
+                lines[group],
+                Math.max(lines[group].length * 2, n + 4)
+            );
+        }
+
+        float[] a = lines[group];
+
+        if (landscape) {
+            a[n]     = left + u1 / TABLE_U * width;
+            a[n + 1] = top + v1 / TABLE_V * height;
+            a[n + 2] = left + u2 / TABLE_U * width;
+            a[n + 3] = top + v2 / TABLE_V * height;
         } else {
-            a[n] = bl + v1 / TV * bw;
-            a[n + 1] = bt + u1 / TU * bh;
-            a[n + 2] = bl + v2 / TV * bw;
-            a[n + 3] = bt + u2 / TU * bh;
+            a[n]     = left + v1 / TABLE_V * width;
+            a[n + 1] = top + u1 / TABLE_U * height;
+            a[n + 2] = left + v2 / TABLE_V * width;
+            a[n + 3] = top + u2 / TABLE_U * height;
         }
-        len[g] = n + 4;
+
+        lengths[group] = n + 4;
     }
 
-    private static float exitT(float u, float v, float du, float dv) {
-        float tu = INF, tv = INF;
-        if (du > 1e-6f) tu = (TU - u) / du; else if (du < -1e-6f) tu = -u / du;
-        if (dv > 1e-6f) tv = (TV - v) / dv; else if (dv < -1e-6f) tv = -v / dv;
-        return Math.min(tu, tv);
+    private void addMirror(float u, float v,
+                           float du, float dv) {
+        float t = Float.POSITIVE_INFINITY;
+
+        if (du > EPS) {
+            t = Math.min(t, (TABLE_U - u) / du);
+        } else if (du < -EPS) {
+            t = Math.min(t, -u / du);
+        }
+
+        if (dv > EPS) {
+            t = Math.min(t, (TABLE_V - v) / dv);
+        } else if (dv < -EPS) {
+            t = Math.min(t, -v / dv);
+        }
+
+        if (!Float.isFinite(t) || t <= EPS) return;
+
+        float endU = u + du * t;
+        float endV = v + dv * t;
+
+        endU = Math.max(0f, Math.min(TABLE_U, endU));
+        endV = Math.max(0f, Math.min(TABLE_V, endV));
+
+        add(MIRROR, u, v, endU, endV);
     }
 
-    // Hanya 1 pantulan (garis cermin V menuju lubang)
-    private void mirrorArm1Bounce(float u, float v, float mu, float mv) {
-        float t1 = exitT(u, v, mu, mv);
-        if (t1 >= INF || t1 <= 1e-5f) return;
-        add(G_MIRROR, u, v, u + mu * t1, v + mv * t1);
+    private boolean directEnabled(int tier) {
+        if (tier == 0) return level >= 1;
+        if (tier == 1) return level >= 3;
+        return level >= 5;
     }
 
-    private void railPoint(float u, float v, boolean onLongRail, int tier) {
-        if (level < DIRECT_LV[tier]) return;
+    private boolean mirrorEnabled(int tier) {
+        if (tier == 0) return level >= 2;
+        if (tier == 1) return level >= 4;
+        return level >= 5;
+    }
 
-        float tl = TICK_F[tier];
-        if (onLongRail) {
-            float s = v == 0f ? -1f : 1f;
-            add(G_TICK, u, v, u, v + s * tkV * tl);
+    private static int tierOf(int index) {
+        if ((index & 3) == 0) return 0;
+        if ((index & 1) == 0) return 1;
+        return 2;
+    }
+
+    private void drawRailPoint(float u, float v,
+                               boolean longRail, int tier) {
+        if (!directEnabled(tier)) return;
+
+        float tickFactor = tier == 0 ? 1f :
+                           tier == 1 ? 0.55f : 0.30f;
+
+        if (longRail) {
+            float sign = v == 0f ? 1f : -1f;
+            add(TICK, u, v, u,
+                v + sign * tickV * tickFactor);
         } else {
-            float s = u == 0f ? -1f : 1f;
-            add(G_TICK, u, v, u + s * tkU * tl, v);
+            float sign = u == 0f ? 1f : -1f;
+            add(TICK, u, v,
+                u + sign * tickU * tickFactor, v);
         }
 
-        boolean wantMirror = level >= MIRROR_LV[tier];
-        for (int p = 0; p < 6; p++) {
-            float pu = POCKET[p][0], pv = POCKET[p][1];
-            if (onLongRail ? pv == v : pu == u) continue;
-            float dx = pu - u, dy = pv - v;
-            add(tier > 0 ? G_FINE : (p < 4 ? G_CORNER : G_SIDE), u, v, pu, pv);
-            if (!wantMirror) continue;
-            if (onLongRail ? Math.abs(dx) < 1e-4f : Math.abs(dy) < 1e-4f) continue;
-            mirrorArm1Bounce(u, v, onLongRail ? -dx : dx, onLongRail ? dy : -dy);
-        }
-    }
+        boolean mirror = mirrorEnabled(tier);
 
-    private static int tierOf(int k) {
-        return (k & 3) == 0 ? 0 : ((k & 1) == 0 ? 1 : 2);
+        for (float[] pocket : POCKETS) {
+            float pu = pocket[0];
+            float pv = pocket[1];
+
+            if (longRail ? Math.abs(pv - v) < EPS :
+                           Math.abs(pu - u) < EPS) {
+                continue;
+            }
+
+            float dx = pu - u;
+            float dy = pv - v;
+
+            add(DIRECT, u, v, pu, pv);
+
+            if (!mirror) continue;
+
+            float du = longRail ? -dx : dx;
+            float dv = longRail ? dy : -dy;
+
+            addMirror(u, v, du, dv);
+        }
     }
 
     private void build(float l, float t, float r, float b) {
-        for (int i = 0; i < GROUPS; i++) len[i] = 0;
-        bl = l; bt = t; bw = r - l; bh = b - t;
-        land = bw >= bh;
-        float pxU = land ? bw / TU : bh / TU;
-        float pxV = land ? bh / TV : bw / TV;
-        float tk = Math.max(8f, Math.min(bw, bh) * 0.035f);
-        tkU = tk / pxU;
-        tkV = tk / pxV;
+        for (int i = 0; i < GROUPS; i++) {
+            lengths[i] = 0;
+        }
+
+        left = l;
+        top = t;
+        width = r - l;
+        height = b - t;
+
+        landscape = width >= height;
+
+        float pxU = landscape ? width / TABLE_U : height / TABLE_U;
+        float pxV = landscape ? height / TABLE_V : width / TABLE_V;
+
+        float tick = Math.max(8f,
+            Math.min(width, height) * 0.035f);
+
+        tickU = tick / pxU;
+        tickV = tick / pxV;
 
         for (int rail = 0; rail < 2; rail++) {
-            float v = rail == 0 ? 0f : TV;
-            for (int k = 1; k <= 31; k++) {
+            float v = rail == 0 ? 0f : TABLE_V;
+
+            for (int k = 1; k < 32; k++) {
                 if (k == 16) continue;
-                railPoint(k * 0.25f, v, true, tierOf(k));
+
+                drawRailPoint(
+                    k * 0.25f,
+                    v,
+                    true,
+                    tierOf(k)
+                );
             }
         }
+
         for (int rail = 0; rail < 2; rail++) {
-            float u = rail == 0 ? 0f : TU;
-            for (int k = 1; k <= 15; k++) {
-                railPoint(u, k * 0.25f, false, tierOf(k));
+            float u = rail == 0 ? 0f : TABLE_U;
+
+            for (int k = 1; k < 16; k++) {
+                drawRailPoint(
+                    u,
+                    k * 0.25f,
+                    false,
+                    tierOf(k)
+                );
             }
         }
 
         builtLevel = level;
-        cL = l; cT = t; cR = r; cB = b;
+        oldL = l;
+        oldT = t;
+        oldR = r;
+        oldB = b;
     }
 
     public void draw(Canvas canvas, RectF box) {
-        if (level <= 0 || box == null || box.width() <= 10f || box.height() <= 10f) {
+        if (canvas == null || box == null ||
+            level <= 0 ||
+            box.width() <= 10f ||
+            box.height() <= 10f) {
             return;
         }
-        if (builtLevel != level || box.left != cL || box.top != cT
-                || box.right != cR || box.bottom != cB) {
+
+        if (builtLevel != level ||
+            box.left != oldL ||
+            box.top != oldT ||
+            box.right != oldR ||
+            box.bottom != oldB) {
             build(box.left, box.top, box.right, box.bottom);
         }
-        for (int g = 0; g < GROUPS; g++) {
-            if (len[g] > 0) canvas.drawLines(arr[g], 0, len[g], paints[g]);
+
+        for (int i = 0; i < GROUPS; i++) {
+            if (lengths[i] > 0) {
+                canvas.drawLines(
+                    lines[i],
+                    0,
+                    lengths[i],
+                    paints[i]
+                );
+            }
         }
     }
 }
