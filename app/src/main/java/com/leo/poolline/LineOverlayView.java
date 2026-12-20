@@ -9,6 +9,8 @@ import android.view.View;
 
 public class LineOverlayView extends View {
     private boolean isHidden = false;
+    private boolean showBounceLines = true;
+    private final LineHelperRenderer lineHelperRenderer = new LineHelperRenderer();
     private boolean isTableLocked = false;
 
     private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f;
@@ -158,6 +160,9 @@ public class LineOverlayView extends View {
     }
 
     public void setHidden(boolean h) { isHidden = h; invalidate(); }
+    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
+    public boolean isBounceLinesEnabled() { return showBounceLines; }
+    public LineHelperRenderer getLineHelperRenderer() { return lineHelperRenderer; }
     public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
 
     private int tc(int a) {
@@ -282,6 +287,7 @@ public class LineOverlayView extends View {
             pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
             pTable.setStrokeWidth(2.5f);
             canvas.drawRect(minX, minY, maxX, maxY, pTable);
+        lineHelperRenderer.draw(canvas, new android.graphics.RectF(minX, minY, maxX, maxY));
             pMarker.setStyle(Paint.Style.FILL);
             pMarker.setColor(Color.argb(210, 255, 255, 255));
             canvas.drawCircle(tLeft, tTop, 16f, pMarker);
@@ -293,6 +299,7 @@ public class LineOverlayView extends View {
         pBand.setStrokeWidth(Math.max(1f, bandWidth));
         pLine.setColor(tc(lineAlpha));
         pLine.setStrokeWidth(Math.max(1f, lineWidth));
+        if (showBounceLines) {
 
         if (showPockets) drawPocketLines(canvas, minX, minY, maxX, maxY);
 
@@ -376,6 +383,7 @@ public class LineOverlayView extends View {
         canvas.drawCircle(objX, objY, r, pMarker);
 
         if (useHandle) {
+        }
             drawH(canvas, cueX, cueY, Color.WHITE);
             drawH(canvas, objX, objY, Color.rgb(255, 70, 70));
         }

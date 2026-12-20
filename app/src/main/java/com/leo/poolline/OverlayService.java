@@ -42,7 +42,7 @@ public class OverlayService extends Service {
 
     private FrameLayout menuRoot;
     private LinearLayout controlBar;
-    private TextView btnHide, btnLock, btnTheme, btnEye, bubble;
+    private TextView btnHide, btnLock, btnTheme, btnEye, btnBounce, btnHelper, btnColor, bubble;
     private GradientDrawable bubbleBg;
     private WindowManager.LayoutParams menuParams;
 
@@ -164,6 +164,31 @@ public class OverlayService extends Service {
         controlBar.addView(btnLock);
         controlBar.addView(btnTheme);
         controlBar.addView(btnEye);
+        btnBounce = makeBtn("Garis: ON");
+        btnBounce.setOnClickListener(v -> {
+            boolean next = !overlayView.isBounceLinesEnabled();
+            overlayView.setBounceLinesEnabled(next);
+            btnBounce.setText(next ? "Garis: ON" : "Garis: OFF");
+        });
+        controlBar.addView(btnBounce);
+
+        btnHelper = makeBtn("Helper: OFF");
+        btnHelper.setOnClickListener(v -> {
+            boolean next = !overlayView.getLineHelperRenderer().isEnabled();
+            overlayView.getLineHelperRenderer().setEnabled(next);
+            btnHelper.setText(next ? "Helper: ON" : "Helper: OFF");
+            overlayView.invalidate();
+        });
+        controlBar.addView(btnHelper);
+
+        btnColor = makeBtn("Warna: Merah");
+        btnColor.setOnClickListener(v -> {
+            LineHelperRenderer lh = overlayView.getLineHelperRenderer();
+            lh.toggleColor();
+            btnColor.setText("Warna: " + lh.getColorLabel());
+            overlayView.invalidate();
+        });
+        controlBar.addView(btnColor);
 
         bubbleBg = new GradientDrawable();
         bubbleBg.setShape(GradientDrawable.OVAL);
