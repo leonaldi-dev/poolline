@@ -6,7 +6,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="Pool Line Overlay"
+        android:label="@string/app_name"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
         <activity
