@@ -114,7 +114,7 @@ public class MainActivity extends AppCompatActivity {
         addSlider(layout, "Ketebalan Sticker (x0.5 px)", "sticker_width", 1, 10, 3, "", null);
         addSlider(layout, "Transparansi Sticker", "sticker_alpha", 20, 255, 160, "", null);
         TextView stkHint = new TextView(this);
-        stkHint.setText("Tap tombol STK di menu overlay untuk ganti jumlah garis (STK1 sampai STK6).");
+        stkHint.setText("Tap tombol STK di menu overlay untuk ganti jumlah garis (STK1 sampai STK4 (1 pantul) dan STK5 (garis bola masuk)).");
         stkHint.setTextColor(Color.GRAY);
         stkHint.setPadding(0, dp(8), 0, 0);
         layout.addView(stkHint);
