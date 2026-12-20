@@ -1,4 +1,4 @@
-﻿package com.leo.poolline;
+package com.leo.poolline;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
