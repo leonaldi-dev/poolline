@@ -42,7 +42,7 @@ public class OverlayService extends Service {
 
     private FrameLayout menuRoot;
     private LinearLayout controlBar;
-    private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnLinesToggle, bubble;
+    private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnLinesToggle, btnAimToggle, bubble;
     private GradientDrawable bubbleBg;
     private WindowManager.LayoutParams menuParams;
 
@@ -183,6 +183,15 @@ btnLinesToggle = makeBtn("LINE");
             overlayView.setBounceLinesEnabled(next);
             btnLinesToggle.setAlpha(next ? 1.0f : 0.45f);
         }));
+        btnAimToggle = makeBtn("AIM");
+        btnAimToggle.setAlpha(1.0f);
+        btnAimToggle.setOnTouchListener(new DragTouch(() -> {
+            boolean next = !overlayView.isShowAimLines();
+            overlayView.setShowAimLines(next);
+            btnAimToggle.setAlpha(next ? 1.0f : 0.45f);
+        }));
+        controlBar.addView(btnAimToggle);
+
         controlBar.addView(btnLinesToggle);
 bubbleBg = new GradientDrawable();
         bubbleBg.setShape(GradientDrawable.OVAL);

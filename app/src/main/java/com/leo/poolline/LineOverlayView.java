@@ -10,6 +10,7 @@ import android.view.View;
 public class LineOverlayView extends View {
     private boolean isHidden = false;
     private boolean showBounceLines = true;
+    private boolean showAimLines = true;
     private final StickerRenderer stickerRenderer = new StickerRenderer();
     private boolean isTableLocked = false;
     private final android.graphics.RectF stickerBox = new android.graphics.RectF();
@@ -287,6 +288,7 @@ public class LineOverlayView extends View {
         stickerRenderer.syncWithPrimaryColor(baseColor);
         stickerBox.set(minX, minY, maxX, maxY);
         stickerRenderer.draw(canvas, stickerBox);
+        if (!showAimLines) return;
 
 
 
@@ -306,7 +308,7 @@ public class LineOverlayView extends View {
         pBand.setStrokeWidth(Math.max(1f, bandWidth));
         pLine.setColor(tc(lineAlpha));
         pLine.setStrokeWidth(Math.max(1f, lineWidth));
-        if (showPockets && showBounceLines) drawPocketLines(canvas, minX, minY, maxX, maxY);
+        if (showPockets && showAimLines) drawPocketLines(canvas, minX, minY, maxX, maxY);
 
         float dx = objX - cueX;
         float dy = objY - cueY;
@@ -362,7 +364,7 @@ public class LineOverlayView extends View {
                 boolean hitX = tx <= ty + 0.01f;
                 boolean hitY = ty <= tx + 0.01f;
 
-                if (showBounceLines && showBounceMarks) {
+                if (!showBounceLines && showBounceMarks) {
                     float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
                     float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
                     pMarker.setStyle(Paint.Style.STROKE);

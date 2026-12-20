@@ -6,56 +6,43 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 
 /**
- * Pola plastik bantu 8 Ball Pool berbasis diamond system, 6 level kerapatan.
- *
- * Dari tiap titik di rel (diamond, setengah-diamond, seperempat-diamond) digambar:
- *  - garis LANGSUNG ke lubang (kipas ke tiap lubang),
- *  - garis CERMIN (bentuk V): arah yang sama dipantulkan di rel itu,
- *  - lanjutan pantulan kedua dari garis cermin (level 5 ke atas).
- * Warna, ketebalan, dan transparansi bisa diatur lewat configure().
+ * Pola "plastik bantu" 8 Ball Pool khusus 1 pantulan (diamond system).
+ * Level 0 = mati, 1..5 = makin rapat (hanya garis langsung + cermin V 1 pantul).
  */
 public class StickerRenderer {
 
-    public static final int MAX_LEVEL = 6;
+    public static final int MAX_LEVEL = 5;
 
-    // perkiraan jumlah garis tiap level
-    private static final int[] LINE_COUNT = {0, 60, 120, 200, 280, 410, 880};
-    // sedikit meredup di level tinggi, tapi tidak sampai garis tambahan hilang
-    private static final float[] LEVEL_MUL = {0f, 1.00f, 1.00f, 0.95f, 0.90f, 0.85f, 0.75f};
+    private static final float[] LEVEL_MUL = {0f, 1.00f, 0.92f, 0.80f, 0.68f, 0.56f};
+    private static final int G_MIRROR = 0, G_FINE = 1, G_SIDE = 2, G_CORNER = 3, G_TICK = 4;
+    private static final int GROUPS = 5;
 
-    private static final int G_CONT = 0, G_MIRROR = 1, G_FINE = 2, G_SIDE = 3, G_CORNER = 4, G_TICK = 5;
-    private static final int GROUPS = 6;
-    private static final float[] A_FACTOR = {0.50f, 0.80f, 0.65f, 0.80f, 1.00f, 1.00f};
-    private static final float[] W_FACTOR = {0.65f, 0.80f, 0.75f, 0.90f, 1.00f, 1.40f};
+    private static final float[] A_FACTOR = {0.78f, 0.62f, 0.78f, 1.00f, 1.00f};
+    private static final float[] W_FACTOR = {0.82f, 0.75f, 0.90f, 1.00f, 1.40f};
 
-    // tingkat titik: 0 = diamond, 1 = setengah, 2 = seperempat
-    private static final int[] DIRECT_LV = {1, 3, 6};
-    private static final int[] MIRROR_LV = {2, 4, 6};
+    // tingkat titik: 0 = diamond penuh, 1 = setengah, 2 = seperempat
+    private static final int[] DIRECT_LV = {1, 3, 5};
+    private static final int[] MIRROR_LV = {2, 4, 5};
     private static final float[] TICK_F = {1.00f, 0.55f, 0.30f};
 
-    // Meja kanonik: u = sumbu rel panjang (0..8 diamond), v = sumbu rel pendek (0..4 diamond)
     private static final float TU = 8f, TV = 4f;
     private static final float INF = 1e9f;
-    // 4 lubang sudut, lalu 2 lubang tengah rel panjang
     private static final float[][] POCKET = {{0, 0}, {8, 0}, {0, 4}, {8, 4}, {4, 0}, {4, 4}};
 
     private final Paint[] paints = new Paint[GROUPS];
     private final float[][] arr = {
-            new float[1280], new float[1280], new float[1024],
-            new float[400], new float[400], new float[400]
+            new float[1280], new float[1024], new float[400], new float[400], new float[400]
     };
     private final int[] len = new int[GROUPS];
 
     private int level = 0;
     private int rgb = 0x00FF99;
-    private int colorMode = 0;      // 0 ikut garis utama, 1 merah+biru, 2 biru, 3 merah, 4 hitam, 5 putih
-    private float baseWidth = 1.5f; // px
-    private int baseAlpha = 160;    // 0..255
+    private int colorMode = 0;      // 0 ikut warna utama
+    private float baseWidth = 1.5f;
+    private int baseAlpha = 160;
 
     private int builtLevel = -1;
     private float cL, cT, cR, cB;
-
-    // parameter pemetaan meja kanonik ke layar
     private boolean land;
     private float bl, bt, bw, bh, tkU, tkV;
 
@@ -77,17 +64,14 @@ public class StickerRenderer {
         applyPaints();
     }
 
-    /** mati -> 1 -> 2 -> ... -> MAX_LEVEL -> mati */
     public void cycleLevel() {
         setLevel((level + 1) % (MAX_LEVEL + 1));
     }
 
-    public int getLineCount() { return LINE_COUNT[level]; }
-
     public boolean isEnabled() { return level > 0; }
 
     public void setEnabled(boolean en) {
-        setLevel(en ? (level > 0 ? level : 2) : 0);
+        setLevel(en ? (level > 0 ? level : 1) : 0);
     }
 
     public void syncWithPrimaryColor(int primaryColor) {
@@ -97,7 +81,6 @@ public class StickerRenderer {
         applyPaints();
     }
 
-    /** colorMode 0..5, widthSteps 1..10 (x0.5 px), alpha 20..255 */
     public void configure(int colorMode, int widthSteps, int alpha) {
         this.colorMode = Math.max(0, Math.min(5, colorMode));
         this.baseWidth = Math.max(1, Math.min(10, widthSteps)) * 0.5f;
@@ -117,7 +100,7 @@ public class StickerRenderer {
             default: dir = rgb; mir = rgb; break;
         }
         for (int i = 0; i < GROUPS; i++) {
-            int c = (i == G_CONT || i == G_MIRROR) ? mir : dir;
+            int c = (i == G_MIRROR) ? mir : dir;
             int a = (i == G_TICK) ? Math.max(120, baseAlpha) : (int) (baseAlpha * A_FACTOR[i] * m);
             a = Math.max(0, Math.min(255, a));
             paints[i].setColor(Color.argb(a, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
@@ -126,7 +109,6 @@ public class StickerRenderer {
         }
     }
 
-    // Tambah garis (koordinat meja kanonik) ke grup g, langsung dipetakan ke layar
     private void add(int g, float u1, float v1, float u2, float v2) {
         float[] a = arr[g];
         int n = len[g];
@@ -145,7 +127,6 @@ public class StickerRenderer {
         len[g] = n + 4;
     }
 
-    // Panjang parameter sampai sinar (u,v)+t*(du,dv) keluar dari meja
     private static float exitT(float u, float v, float du, float dv) {
         float tu = INF, tv = INF;
         if (du > 1e-6f) tu = (TU - u) / du; else if (du < -1e-6f) tu = -u / du;
@@ -153,28 +134,13 @@ public class StickerRenderer {
         return Math.min(tu, tv);
     }
 
-    // Garis cermin dari titik rel, dan (level 5+) lanjutan pantulan keduanya
-    private void mirrorArm(float u, float v, float mu, float mv) {
+    // Hanya 1 pantulan (garis cermin V menuju lubang)
+    private void mirrorArm1Bounce(float u, float v, float mu, float mv) {
         float t1 = exitT(u, v, mu, mv);
         if (t1 >= INF || t1 <= 1e-5f) return;
-        float eu = u + mu * t1, ev = v + mv * t1;
-        add(G_MIRROR, u, v, eu, ev);
-        if (level < 5) return;
-
-        // rel mana yang kena? sudut meja dilewati
-        float tu = INF, tv = INF;
-        if (mu > 1e-6f) tu = (TU - u) / mu; else if (mu < -1e-6f) tu = -u / mu;
-        if (mv > 1e-6f) tv = (TV - v) / mv; else if (mv < -1e-6f) tv = -v / mv;
-        if (Math.abs(tu - tv) < 1e-4f) return;
-
-        float nu = mu, nv = mv;
-        if (tu < tv) nu = -mu; else nv = -mv;
-        float t2 = exitT(eu, ev, nu, nv);
-        if (t2 >= INF || t2 <= 1e-5f) return;
-        add(G_CONT, eu, ev, eu + nu * t2, ev + nv * t2);
+        add(G_MIRROR, u, v, u + mu * t1, v + mv * t1);
     }
 
-    // Satu titik di rel: tanda, garis langsung ke lubang, dan garis cerminnya
     private void railPoint(float u, float v, boolean onLongRail, int tier) {
         if (level < DIRECT_LV[tier]) return;
 
@@ -190,12 +156,12 @@ public class StickerRenderer {
         boolean wantMirror = level >= MIRROR_LV[tier];
         for (int p = 0; p < 6; p++) {
             float pu = POCKET[p][0], pv = POCKET[p][1];
-            if (onLongRail ? pv == v : pu == u) continue; // lubang di rel yang sama
+            if (onLongRail ? pv == v : pu == u) continue;
             float dx = pu - u, dy = pv - v;
             add(tier > 0 ? G_FINE : (p < 4 ? G_CORNER : G_SIDE), u, v, pu, pv);
             if (!wantMirror) continue;
             if (onLongRail ? Math.abs(dx) < 1e-4f : Math.abs(dy) < 1e-4f) continue;
-            mirrorArm(u, v, onLongRail ? -dx : dx, onLongRail ? dy : -dy);
+            mirrorArm1Bounce(u, v, onLongRail ? -dx : dx, onLongRail ? dy : -dy);
         }
     }
 
@@ -213,7 +179,6 @@ public class StickerRenderer {
         tkU = tk / pxU;
         tkV = tk / pxV;
 
-        // rel panjang (v = 0 dan v = 4): titik tiap seperempat diamond, tengah = lubang
         for (int rail = 0; rail < 2; rail++) {
             float v = rail == 0 ? 0f : TV;
             for (int k = 1; k <= 31; k++) {
@@ -221,7 +186,6 @@ public class StickerRenderer {
                 railPoint(k * 0.25f, v, true, tierOf(k));
             }
         }
-        // rel pendek (u = 0 dan u = 8)
         for (int rail = 0; rail < 2; rail++) {
             float u = rail == 0 ? 0f : TU;
             for (int k = 1; k <= 15; k++) {
