@@ -287,6 +287,7 @@ public class LineOverlayView extends View {
             pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
             pTable.setStrokeWidth(2.5f);
             canvas.drawRect(minX, minY, maxX, maxY, pTable);
+        stickerRenderer.syncWithPrimaryColor(pLine.getColor());
         stickerRenderer.draw(canvas, new android.graphics.RectF(minX, minY, maxX, maxY));
             pMarker.setStyle(Paint.Style.FILL);
             pMarker.setColor(Color.argb(210, 255, 255, 255));
@@ -299,8 +300,6 @@ public class LineOverlayView extends View {
         pBand.setStrokeWidth(Math.max(1f, bandWidth));
         pLine.setColor(tc(lineAlpha));
         pLine.setStrokeWidth(Math.max(1f, lineWidth));
-        if (showBounceLines) {
-
         if (showPockets) drawPocketLines(canvas, minX, minY, maxX, maxY);
 
         float dx = objX - cueX;
@@ -349,7 +348,7 @@ public class LineOverlayView extends View {
 
                 float hx = cx + rdx * t;
                 float hy = cy + rdy * t;
-                drawAimSegment(canvas, cx, cy, hx, hy);
+                if (showBounceLines) { drawAimSegment(canvas, cx, cy, hx, hy); }
                 if (!hit || b == maxBanks) break;
 
                 boolean hitX = tx <= ty + 0.01f;

@@ -42,7 +42,7 @@ public class OverlayService extends Service {
 
     private FrameLayout menuRoot;
     private LinearLayout controlBar;
-    private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnStickerCol, btnLinesToggle, bubble;
+    private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnLinesToggle, bubble;
     private GradientDrawable bubbleBg;
     private WindowManager.LayoutParams menuParams;
 
@@ -176,17 +176,7 @@ public class OverlayService extends Service {
         }));
         btnSticker.setAlpha(0.45f);
         controlBar.addView(btnSticker);
-
-        btnStickerCol = makeBtn("R/B");
-        btnStickerCol.setOnTouchListener(new DragTouch(() -> {
-            StickerRenderer sr = overlayView.getStickerRenderer();
-            sr.toggleColor();
-            btnStickerCol.setText("Merah".equals(sr.getColorLabel()) ? "R" : "B");
-            overlayView.invalidate();
-        }));
-        controlBar.addView(btnStickerCol);
-
-        btnLinesToggle = makeBtn("LINE");
+btnLinesToggle = makeBtn("LINE");
         btnLinesToggle.setOnTouchListener(new DragTouch(() -> {
             boolean next = !overlayView.isBounceLinesEnabled();
             overlayView.setBounceLinesEnabled(next);

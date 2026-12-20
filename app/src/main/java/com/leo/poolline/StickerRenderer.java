@@ -7,31 +7,21 @@ import android.graphics.RectF;
 
 public class StickerRenderer {
 
-    public static final int COLOR_RED = 0;
-    public static final int COLOR_BLUE = 1;
-
-    private final Paint redPaint;
-    private final Paint bluePaint;
-    private final Paint gridSubPaint;
+    private final Paint mainPaint;
+    private final Paint subPaint;
 
     private boolean enabled = false;
-    private int colorMode = COLOR_RED;
 
     public StickerRenderer() {
-        redPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        redPaint.setColor(Color.argb(145, 239, 68, 68));
-        redPaint.setStrokeWidth(2.1f);
-        redPaint.setStyle(Paint.Style.STROKE);
+        mainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mainPaint.setColor(Color.argb(115, 59, 130, 246));
+        mainPaint.setStrokeWidth(1.8f);
+        mainPaint.setStyle(Paint.Style.STROKE);
 
-        bluePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bluePaint.setColor(Color.argb(145, 59, 130, 246));
-        bluePaint.setStrokeWidth(2.1f);
-        bluePaint.setStyle(Paint.Style.STROKE);
-
-        gridSubPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        gridSubPaint.setColor(Color.argb(95, 226, 232, 240));
-        gridSubPaint.setStrokeWidth(1.4f);
-        gridSubPaint.setStyle(Paint.Style.STROKE);
+        subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        subPaint.setColor(Color.argb(75, 148, 163, 184));
+        subPaint.setStrokeWidth(1.2f);
+        subPaint.setStyle(Paint.Style.STROKE);
     }
 
     public void setEnabled(boolean enabled) {
@@ -42,17 +32,16 @@ public class StickerRenderer {
         return enabled;
     }
 
-    public void toggleColor() {
-        colorMode = (colorMode == COLOR_RED) ? COLOR_BLUE : COLOR_RED;
-    }
-
-    public String getColorLabel() {
-        return (colorMode == COLOR_RED) ? "Merah" : "Biru";
+    public void syncWithPrimaryColor(int primaryColor) {
+        int r = Color.red(primaryColor);
+        int g = Color.green(primaryColor);
+        int b = Color.blue(primaryColor);
+        mainPaint.setColor(Color.argb(115, r, g, b));
+        subPaint.setColor(Color.argb(65, r, g, b));
     }
 
     /**
-     * Menggambar pola "Sticker" (plastik pantul statis) presisi di dalam kotak putih meja.
-     * Otomatis menyesuaikan orientasi (portrait maupun landscape) mengikuti ukuran RectF.
+     * Menggambar pola "Sticker" statis yang rapi dan simetris mengikuti kotak putih meja.
      */
     public void draw(Canvas canvas, RectF box) {
         if (!enabled || box == null || box.width() <= 10f || box.height() <= 10f) {
@@ -66,66 +55,48 @@ public class StickerRenderer {
         float w = box.width();
         float h = box.height();
 
-        Paint primary = (colorMode == COLOR_BLUE) ? bluePaint : redPaint;
-        Paint secondary = (colorMode == COLOR_BLUE) ? redPaint : bluePaint;
-
         boolean isPortrait = h >= w;
-        int longDivs = 8;
-        int shortDivs = 4;
+        int cols = isPortrait ? 4 : 8;
+        int rows = isPortrait ? 8 : 4;
 
-        // Grid 8 x 4 ala plastik pantul 8 Ball Pool
-        float[] lx = new float[ (isPortrait ? shortDivs : longDivs) + 1 ];
-        float[] ly = new float[ (isPortrait ? longDivs : shortDivs) + 1 ];
+        float[] xs = new float[cols + 1];
+        float[] ys = new float[rows + 1];
+        for (int i = 0; i <= cols; i++) xs[i] = l + (w * i) / cols;
+        for (int j = 0; j <= rows; j++) ys[j] = t + (h * j) / rows;
 
-        for (int i = 0; i < lx.length; i++) {
-            lx[i] = l + (w * i) / (lx.length - 1);
-        }
-        for (int j = 0; j < ly.length; j++) {
-            ly[j] = t + (h * j) / (ly.length - 1);
-        }
+        float tick = Math.max(8f, Math.min(w, h) * 0.035f);
 
-        // Garis lurus pembagi segmen + tick penanda tepi kotak
-        float tick = Math.max(10f, Math.min(w, h) * 0.04f);
-        for (int i = 1; i < lx.length - 1; i++) {
-            canvas.drawLine(lx[i], t, lx[i], b, gridSubPaint);
-            canvas.drawLine(lx[i], t - tick, lx[i], t, primary);
-            canvas.drawLine(lx[i], b, lx[i], b + tick, secondary);
+        // Garis grid teratur + tick mark di tepi kotak putih
+        for (int i = 1; i < cols; i++) {
+            canvas.drawLine(xs[i], t, xs[i], b, subPaint);
+            canvas.drawLine(xs[i], t - tick, xs[i], t, mainPaint);
+            canvas.drawLine(xs[i], b, xs[i], b + tick, mainPaint);
         }
-        for (int j = 1; j < ly.length - 1; j++) {
-            canvas.drawLine(l, ly[j], r, ly[j], gridSubPaint);
-            canvas.drawLine(l - tick, ly[j], l, ly[j], secondary);
-            canvas.drawLine(r, ly[j], r + tick, ly[j], primary);
+        for (int j = 1; j < rows; j++) {
+            canvas.drawLine(l, ys[j], r, ys[j], subPaint);
+            canvas.drawLine(l - tick, ys[j], l, ys[j], mainPaint);
+            canvas.drawLine(r, ys[j], r + tick, ys[j], mainPaint);
         }
 
-        // Diagonal utama & silang tengah
-        float cx = (l + r) * 0.5f;
-        float cy = (t + b) * 0.5f;
-        canvas.drawLine(l, t, r, b, primary);
-        canvas.drawLine(r, t, l, b, secondary);
-        canvas.drawLine(l, cy, r, cy, gridSubPaint);
-        canvas.drawLine(cx, t, cx, b, gridSubPaint);
+        // Garis silang utama & tengah (simetris)
+        float midX = (l + r) * 0.5f;
+        float midY = (t + b) * 0.5f;
+        canvas.drawLine(l, t, r, b, mainPaint);
+        canvas.drawLine(r, t, l, b, mainPaint);
+        canvas.drawLine(midX, t, midX, b, subPaint);
+        canvas.drawLine(l, midY, r, midY, subPaint);
 
-        // Sudut-sudut pantulan berlapis (bank & kick shot lines seperti di foto plastik)
-        int nX = lx.length - 1;
-        int nY = ly.length - 1;
-
-        for (int i = 0; i <= nX; i++) {
-            for (int step = 2; step <= 3; step++) {
-                if (i + step <= nX) {
-                    Paint p = (step == 2) ? primary : secondary;
-                    canvas.drawLine(lx[i], t, lx[i + step], b, p);
-                    canvas.drawLine(lx[i], b, lx[i + step], t, p);
-                }
+        // Pola pantulan simetris (1-step & 2-step terukur agar tidak menumpuk berantakan)
+        for (int i = 0; i <= cols; i++) {
+            if (i + 2 <= cols) {
+                canvas.drawLine(xs[i], t, xs[i + 2], b, mainPaint);
+                canvas.drawLine(xs[i], b, xs[i + 2], t, mainPaint);
             }
         }
-
-        for (int j = 0; j <= nY; j++) {
-            for (int step = 2; step <= 3; step++) {
-                if (j + step <= nY) {
-                    Paint p = (step == 2) ? primary : secondary;
-                    canvas.drawLine(l, ly[j], r, ly[j + step], p);
-                    canvas.drawLine(r, ly[j], l, ly[j + step], p);
-                }
+        for (int j = 0; j <= rows; j++) {
+            if (j + 2 <= rows) {
+                canvas.drawLine(l, ys[j], r, ys[j + 2], subPaint);
+                canvas.drawLine(r, ys[j], l, ys[j + 2], subPaint);
             }
         }
     }
