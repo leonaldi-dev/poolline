@@ -10,7 +10,8 @@ import android.view.View;
 public class LineOverlayView extends View {
     private boolean isHidden = false;
     private boolean showBounceLines = true;
-    private final LineHelperRenderer lineHelperRenderer = new LineHelperRenderer();
+    private final StickerRenderer stickerRenderer = new StickerRenderer();
+    private boolean showBounceLines = true;
     private boolean isTableLocked = false;
 
     private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f;
@@ -162,7 +163,9 @@ public class LineOverlayView extends View {
     public void setHidden(boolean h) { isHidden = h; invalidate(); }
     public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
     public boolean isBounceLinesEnabled() { return showBounceLines; }
-    public LineHelperRenderer getLineHelperRenderer() { return lineHelperRenderer; }
+    public StickerRenderer getStickerRenderer() { return stickerRenderer; }
+    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
+    public boolean isBounceLinesEnabled() { return showBounceLines; }
     public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
 
     private int tc(int a) {
@@ -287,7 +290,7 @@ public class LineOverlayView extends View {
             pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
             pTable.setStrokeWidth(2.5f);
             canvas.drawRect(minX, minY, maxX, maxY, pTable);
-        lineHelperRenderer.draw(canvas, new android.graphics.RectF(minX, minY, maxX, maxY));
+        stickerRenderer.draw(canvas, new android.graphics.RectF(minX, minY, maxX, maxY));
             pMarker.setStyle(Paint.Style.FILL);
             pMarker.setColor(Color.argb(210, 255, 255, 255));
             canvas.drawCircle(tLeft, tTop, 16f, pMarker);
@@ -404,5 +407,52 @@ public class LineOverlayView extends View {
         }
         c.drawCircle(hx, hy, 22f, pHandleFill);
         c.drawCircle(hx, hy, 22f, pHandleBorder);
+    }
+
+    public void clampToViewport(int vw, int vh) {
+        if (vw <= 0 || vh <= 0) return;
+        float pad = 24f;
+        float maxW = Math.max(120f, vw - pad * 2f);
+        float maxH = Math.max(120f, vh - pad * 2f);
+
+        float curW = Math.abs(tRight - tLeft);
+        float curH = Math.abs(tBottom - tTop);
+
+        if (curW > maxW || curH > maxH) {
+            float scale = Math.min(maxW / Math.max(1f, curW), maxH / Math.max(1f, curH));
+            float cx = (tLeft + tRight) * 0.5f;
+            float cy = (tTop + tBottom) * 0.5f;
+            float nw = curW * scale * 0.5f;
+            float nh = curH * scale * 0.5f;
+            tLeft = cx - nw;
+            tRight = cx + nw;
+            tTop = cy - nh;
+            tBottom = cy + nh;
+        }
+
+        float dx = 0f, dy = 0f;
+        float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
+        float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
+        if (mnX < pad) dx = pad - mnX;
+        else if (mxX > vw - pad) dx = (vw - pad) - mxX;
+        if (mnY < pad) dy = pad - mnY;
+        else if (mxY > vh - pad) dy = (vh - pad) - mxY;
+
+        tLeft += dx; tRight += dx;
+        tTop += dy; tBottom += dy;
+
+        cueX = Math.max(pad, Math.min(vw - pad, cueX));
+        cueY = Math.max(pad, Math.min(vh - pad, cueY));
+        objX = Math.max(pad, Math.min(vw - pad, objX));
+        objY = Math.max(pad, Math.min(vh - pad, objY));
+        invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w > 0 && h > 0) {
+            clampToViewport(w, h);
+        }
     }
 }

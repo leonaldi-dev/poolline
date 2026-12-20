@@ -42,7 +42,7 @@ public class OverlayService extends Service {
 
     private FrameLayout menuRoot;
     private LinearLayout controlBar;
-    private TextView btnHide, btnLock, btnTheme, btnEye, btnBounce, btnHelper, btnColor, bubble;
+    private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnStickerCol, btnLinesToggle, bubble;
     private GradientDrawable bubbleBg;
     private WindowManager.LayoutParams menuParams;
 
@@ -94,6 +94,7 @@ public class OverlayService extends Service {
                     menuParams.x = startX + (int) dx;
                     menuParams.y = startY + (int) dy;
                     clampPos();
+            if (overlayView != null && overlayView.getWidth() > 0 && overlayView.getHeight() > 0) { overlayView.clampToViewport(overlayView.getWidth(), overlayView.getHeight()); syncHandles(); }
                     try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
                     return true;
                 }
@@ -164,33 +165,35 @@ public class OverlayService extends Service {
         controlBar.addView(btnLock);
         controlBar.addView(btnTheme);
         controlBar.addView(btnEye);
-        btnBounce = makeBtn("Garis: ON");
-        btnBounce.setOnClickListener(v -> {
+
+        btnSticker = makeBtn("STK");
+        btnSticker.setOnTouchListener(new DragTouch(() -> {
+            StickerRenderer sr = overlayView.getStickerRenderer();
+            boolean next = !sr.isEnabled();
+            sr.setEnabled(next);
+            btnSticker.setAlpha(next ? 1.0f : 0.45f);
+            overlayView.invalidate();
+        }));
+        btnSticker.setAlpha(0.45f);
+        controlBar.addView(btnSticker);
+
+        btnStickerCol = makeBtn("R/B");
+        btnStickerCol.setOnTouchListener(new DragTouch(() -> {
+            StickerRenderer sr = overlayView.getStickerRenderer();
+            sr.toggleColor();
+            btnStickerCol.setText("Merah".equals(sr.getColorLabel()) ? "R" : "B");
+            overlayView.invalidate();
+        }));
+        controlBar.addView(btnStickerCol);
+
+        btnLinesToggle = makeBtn("LINE");
+        btnLinesToggle.setOnTouchListener(new DragTouch(() -> {
             boolean next = !overlayView.isBounceLinesEnabled();
             overlayView.setBounceLinesEnabled(next);
-            btnBounce.setText(next ? "Garis: ON" : "Garis: OFF");
-        });
-        controlBar.addView(btnBounce);
-
-        btnHelper = makeBtn("Helper: OFF");
-        btnHelper.setOnClickListener(v -> {
-            boolean next = !overlayView.getLineHelperRenderer().isEnabled();
-            overlayView.getLineHelperRenderer().setEnabled(next);
-            btnHelper.setText(next ? "Helper: ON" : "Helper: OFF");
-            overlayView.invalidate();
-        });
-        controlBar.addView(btnHelper);
-
-        btnColor = makeBtn("Warna: Merah");
-        btnColor.setOnClickListener(v -> {
-            LineHelperRenderer lh = overlayView.getLineHelperRenderer();
-            lh.toggleColor();
-            btnColor.setText("Warna: " + lh.getColorLabel());
-            overlayView.invalidate();
-        });
-        controlBar.addView(btnColor);
-
-        bubbleBg = new GradientDrawable();
+            btnLinesToggle.setAlpha(next ? 1.0f : 0.45f);
+        }));
+        controlBar.addView(btnLinesToggle);
+bubbleBg = new GradientDrawable();
         bubbleBg.setShape(GradientDrawable.OVAL);
         bubbleBg.setStroke(dp(2), Color.argb(220, 255, 255, 255));
 
@@ -249,6 +252,7 @@ public class OverlayService extends Service {
         syncHandles();
         menuRoot.post(() -> {
             clampPos();
+            if (overlayView != null && overlayView.getWidth() > 0 && overlayView.getHeight() > 0) { overlayView.clampToViewport(overlayView.getWidth(), overlayView.getHeight()); syncHandles(); }
             try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
         });
     }
