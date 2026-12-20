@@ -11,6 +11,8 @@ public class LineOverlayView extends View {
     private boolean isHidden = false;
     private boolean showBounceLines = true;
     private boolean showAimLines = true;
+    public boolean isShowAimLines() { return showAimLines; }
+    public void setShowAimLines(boolean show) { showAimLines = show; invalidate(); }
     private final StickerRenderer stickerRenderer = new StickerRenderer();
     private boolean isTableLocked = false;
     private final android.graphics.RectF stickerBox = new android.graphics.RectF();
