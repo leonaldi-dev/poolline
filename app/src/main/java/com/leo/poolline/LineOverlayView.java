@@ -389,7 +389,6 @@ public class LineOverlayView extends View {
         }
     }
 
-    
     private void drawH(Canvas c, float bx, float by, int col) {
         float hx = bx + hOffX;
         float hy = by + hOffY;
@@ -448,4 +447,5 @@ public class LineOverlayView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w > 0 && h > 0) {
             clampToViewport(w, h);
+
 }}}}}
