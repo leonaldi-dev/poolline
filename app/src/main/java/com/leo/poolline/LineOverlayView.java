@@ -24,6 +24,10 @@ public class LineOverlayView extends View {
     private boolean showPockets = true, useHandle = true, drawBand = true;
     private boolean outlineOn = true, showBounceMarks = false;
     private boolean clampBalls = true;
+    private boolean freeBankObj = false;
+    private int lastMoveId = -1;
+    private float smoothX = 0f, smoothY = 0f;
+    private static final float MOVE_SMOOTH = 0.75f;
     private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
     private float cueX = 620f, cueY = 600f, objX = 1150f, objY = 520f;
 
@@ -138,13 +142,41 @@ public class LineOverlayView extends View {
     }
 
     public void moveTo(int id, float x, float y) {
+        if (lastMoveId != id) {
+            lastMoveId = id;
+            smoothX = x;
+            smoothY = y;
+        } else {
+            smoothX += (x - smoothX) * MOVE_SMOOTH;
+            smoothY += (y - smoothY) * MOVE_SMOOTH;
+        }
+
+        float sx = smoothX;
+        float sy = smoothY;
         float ox = (id <= 2 && useHandle) ? hOffX : 0f;
         float oy = (id <= 2 && useHandle) ? hOffY : 0f;
-        if (id == 1) { cueX = x - ox; cueY = y - oy; }
-        else if (id == 2) { objX = x - ox; objY = y - oy; }
-        else if (id == 3) { tLeft = x; tTop = y; }
-        else { tRight = x; tBottom = y; }
-        applyClamp();
+
+        if (id == 1) {
+            cueX = sx - ox;
+            cueY = sy - oy;
+            applyClamp();
+        } else if (id == 2) {
+            freeBankObj = true;
+            objX = sx - ox;
+            objY = sy - oy;
+            if (getWidth() > 0 && getHeight() > 0) {
+                objX = Math.max(12f, Math.min(getWidth() - 12f, objX));
+                objY = Math.max(12f, Math.min(getHeight() - 12f, objY));
+            }
+        } else if (id == 3) {
+            tLeft = sx;
+            tTop = sy;
+            applyClamp();
+        } else {
+            tRight = sx;
+            tBottom = sy;
+            applyClamp();
+        }
         invalidate();
     }
 
@@ -154,8 +186,10 @@ public class LineOverlayView extends View {
         float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
         cueX = Math.max(mnX, Math.min(mxX, cueX));
         cueY = Math.max(mnY, Math.min(mxY, cueY));
-        objX = Math.max(mnX, Math.min(mxX, objX));
-        objY = Math.max(mnY, Math.min(mxY, objY));
+        if (!freeBankObj) {
+            objX = Math.max(mnX, Math.min(mxX, objX));
+            objY = Math.max(mnY, Math.min(mxY, objY));
+        }
     }
     public int getBaseColor() { return baseColor; }
 
@@ -171,7 +205,7 @@ public class LineOverlayView extends View {
     public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
     public boolean isBounceLinesEnabled() { return showBounceLines; }
     public StickerRenderer getStickerRenderer() { return stickerRenderer; }
-    public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
+    public void setTableLocked(boolean l) { isTableLocked = l; lastMoveId = -1; invalidate(); }
 
     private int tc(int a) {
         if (a < 0) a = 0;
