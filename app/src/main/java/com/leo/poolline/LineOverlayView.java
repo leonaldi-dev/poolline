@@ -373,9 +373,6 @@ public class LineOverlayView extends View {
                 if (hitY) rdy = -rdy;
                 cx = hx;
                 cy = hy;
-            }
-        }
-
         pMarker.setStyle(Paint.Style.STROKE);
         pMarker.setStrokeWidth(3.5f);
         pMarker.setColor(Color.argb(lineAlpha, 255, 255, 255));
@@ -403,7 +400,6 @@ public class LineOverlayView extends View {
         if (dist > ballRadius + 22f) {
             c.drawLine(bx + ux * ballRadius, by + uy * ballRadius, hx - ux * 22f, hy - uy * 22f, pHandleBorder);
         }
-
         c.drawCircle(hx, hy, 22f, pHandleFill);
         c.drawCircle(hx, hy, 22f, pHandleBorder);
     }
