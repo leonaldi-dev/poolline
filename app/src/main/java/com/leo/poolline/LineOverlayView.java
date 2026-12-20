@@ -11,7 +11,6 @@ public class LineOverlayView extends View {
     private boolean isHidden = false;
     private boolean showBounceLines = true;
     private final StickerRenderer stickerRenderer = new StickerRenderer();
-    private boolean showBounceLines = true;
     private boolean isTableLocked = false;
 
     private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f;
@@ -164,8 +163,6 @@ public class LineOverlayView extends View {
     public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
     public boolean isBounceLinesEnabled() { return showBounceLines; }
     public StickerRenderer getStickerRenderer() { return stickerRenderer; }
-    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
-    public boolean isBounceLinesEnabled() { return showBounceLines; }
     public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
 
     private int tc(int a) {
