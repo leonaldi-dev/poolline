@@ -110,7 +110,7 @@ public class MainActivity extends AppCompatActivity {
         addSwitch(layout, "Batasi Bola di Dalam Kotak Putih", "clamp_balls", true);
 
         addSection(layout, "STICKER (PLASTIK BANTU)");
-        addChoice(layout, "Warna Sticker", "sticker_color", new String[]{"Ikut warna garis utama", "Merah + Biru (seperti plastik)", "Biru", "Merah", "Hitam", "Putih"}, 0);
+        addChoice(layout, "Warna Sticker", "sticker_color", new String[]{"Ikut warna garis utama", "Merah + Biru (seperti plastik)", "Biru", "Merah", "Hitam", "Putih", "Warna-warni (beda tiap arah)"}, 0);
         addSlider(layout, "Ketebalan Sticker (x0.5 px)", "sticker_width", 1, 10, 3, "", null);
         addSlider(layout, "Transparansi Sticker", "sticker_alpha", 20, 255, 160, "", null);
         TextView stkHint = new TextView(this);
