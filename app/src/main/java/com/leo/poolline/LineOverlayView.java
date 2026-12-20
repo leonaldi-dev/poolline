@@ -349,18 +349,18 @@ public class LineOverlayView extends View {
 
                 float hx = cx + rdx * t;
                 float hy = cy + rdy * t;
-        if (showBounceLines) { drawAimSegment(canvas, cx, cy, hx, hy); } }
+                if (showBounceLines) {
+                    drawAimSegment(canvas, cx, cy, hx, hy);
+                }
                 if (!hit || b == maxBanks) break;
 
                 boolean hitX = tx <= ty + 0.01f;
                 boolean hitY = ty <= tx + 0.01f;
 
-                if (showBounceMarks) {
+                if (showBounceLines && showBounceMarks) {
                     float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
                     float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
-    }
-
-    pMarker.setStyle(Paint.Style.STROKE);
+                    pMarker.setStyle(Paint.Style.STROKE);
                     pMarker.setStrokeWidth(2f);
                     pMarker.setColor(tc(Math.max(90, lineAlpha / 2)));
                     canvas.drawCircle(hx, hy, r, pMarker);
@@ -373,6 +373,7 @@ public class LineOverlayView extends View {
                 if (hitY) rdy = -rdy;
                 cx = hx;
                 cy = hy;
+            }
         pMarker.setStyle(Paint.Style.STROKE);
         pMarker.setStrokeWidth(3.5f);
         pMarker.setColor(Color.argb(lineAlpha, 255, 255, 255));
