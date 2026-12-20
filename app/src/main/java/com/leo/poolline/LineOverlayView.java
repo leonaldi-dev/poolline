@@ -89,6 +89,7 @@ public class LineOverlayView extends View {
         hOffY = hd * 0.7071f;
         hue = prefs.getInt("color_hue", 150);
         sat = prefs.getInt("color_sat", 100);
+        stickerRenderer.configure(prefs.getInt("sticker_color", 0), prefs.getInt("sticker_width", 3), prefs.getInt("sticker_alpha", 160));
         applyColor();
     }
 
@@ -288,6 +289,7 @@ public class LineOverlayView extends View {
         stickerRenderer.draw(canvas, stickerBox);
 
 
+
         // kotak putih hanya tampil saat meja belum dikunci
         if (!isTableLocked) {
             pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
@@ -304,7 +306,7 @@ public class LineOverlayView extends View {
         pBand.setStrokeWidth(Math.max(1f, bandWidth));
         pLine.setColor(tc(lineAlpha));
         pLine.setStrokeWidth(Math.max(1f, lineWidth));
-        if (showPockets) drawPocketLines(canvas, minX, minY, maxX, maxY);
+        if (showPockets && showBounceLines) drawPocketLines(canvas, minX, minY, maxX, maxY);
 
         float dx = objX - cueX;
         float dy = objY - cueY;

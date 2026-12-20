@@ -109,6 +109,16 @@ public class MainActivity extends AppCompatActivity {
         addSwitch(layout, "Tanda Titik Pantul", "show_bounce_marks", false);
         addSwitch(layout, "Batasi Bola di Dalam Kotak Putih", "clamp_balls", true);
 
+        addSection(layout, "STICKER (PLASTIK BANTU)");
+        addChoice(layout, "Warna Sticker", "sticker_color", new String[]{"Ikut warna garis utama", "Merah + Biru (seperti plastik)", "Biru", "Merah", "Hitam", "Putih"}, 0);
+        addSlider(layout, "Ketebalan Sticker (x0.5 px)", "sticker_width", 1, 10, 3, "", null);
+        addSlider(layout, "Transparansi Sticker", "sticker_alpha", 20, 255, 160, "", null);
+        TextView stkHint = new TextView(this);
+        stkHint.setText("Tap tombol STK di menu overlay untuk ganti jumlah garis (STK1 sampai STK6).");
+        stkHint.setTextColor(Color.GRAY);
+        stkHint.setPadding(0, dp(8), 0, 0);
+        layout.addView(stkHint);
+
         scroll.addView(layout);
         setContentView(scroll);
     }
@@ -169,6 +179,26 @@ public class MainActivity extends AppCompatActivity {
             notifyOverlay();
         });
         p.addView(sw);
+    }
+
+    private void addChoice(LinearLayout p, String label, String key, String[] names, int def) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(Color.rgb(40, 48, 60));
+        int cur = Math.max(0, Math.min(names.length - 1, prefs.getInt(key, def)));
+        b.setText(label + ": " + names[cur]);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(12), 0, dp(4));
+        b.setLayoutParams(lp);
+        b.setOnClickListener(view -> {
+            int now = Math.max(0, Math.min(names.length - 1, prefs.getInt(key, def)));
+            int next = (now + 1) % names.length;
+            prefs.edit().putInt(key, next).apply();
+            b.setText(label + ": " + names[next]);
+            notifyOverlay();
+        });
+        p.addView(b);
     }
 
     private void notifyOverlay() {
