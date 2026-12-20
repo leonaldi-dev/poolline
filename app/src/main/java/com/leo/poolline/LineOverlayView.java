@@ -358,7 +358,9 @@ public class LineOverlayView extends View {
                 if (showBounceMarks) {
                     float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
                     float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
-                    pMarker.setStyle(Paint.Style.STROKE);
+    }
+
+    pMarker.setStyle(Paint.Style.STROKE);
                     pMarker.setStrokeWidth(2f);
                     pMarker.setColor(tc(Math.max(90, lineAlpha / 2)));
                     canvas.drawCircle(hx, hy, r, pMarker);
@@ -448,4 +450,5 @@ public class LineOverlayView extends View {
         if (w > 0 && h > 0) {
             clampToViewport(w, h);
 
-}}}}}
+
+}}}}
