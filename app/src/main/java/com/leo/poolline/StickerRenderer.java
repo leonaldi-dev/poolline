@@ -8,12 +8,11 @@ import android.graphics.RectF;
 import java.util.Arrays;
 
 /**
- * StickerRenderer bertahap & nyambung warnanya:
- *   STK1 : paling sederhana (garis acuan dasar + 1 pantulan paling ringan)
- *   STK2 : isi STK1 + garis 1 pantulan tambahan
- *   STK3 : isi STK1 + STK2 + tambahan titik/pantulan 1 sisi
- *   STK4 : isi STK1..STK3 + tambahan pantulan 1 sisi lebih rapat
- *   STK5 : garis bola masuk penuh ke 6 lubang dari berbagai titik meja (tanpa area kosong)
+ * StickerRenderer (STK1..STK5):
+ *   STK1..STK4 : 1 pantulan merata di semua sisi (atas, bawah, kiri, kanan),
+ *                bertahap makin banyak jalur pantulan agar mudah membayangkan
+ *                arah bola dari berbagai posisi.
+ *   STK5       : garis bola masuk penuh ke 6 lubang dari berbagai titik meja.
  */
 public class StickerRenderer {
 
@@ -23,7 +22,6 @@ public class StickerRenderer {
     private static final float TABLE_V = 4f;
     private static final float EPS = 0.00001f;
 
-    // 6 slot warna agar tiap kelompok/garis yang nyambung memakai warna yang konsisten
     private static final int GROUPS = 6;
     private static final int G_TICK = 5;
 
@@ -35,7 +33,6 @@ public class StickerRenderer {
             0x2979FF  // biru
     };
 
-    // 4 sudut + 2 lubang tengah rel panjang
     private static final float[][] POCKETS = {
             {0f, 0f}, {8f, 0f},
             {0f, 4f}, {8f, 4f},
@@ -48,7 +45,7 @@ public class StickerRenderer {
 
     private int level = 0;
     private int rgb = 0x00FF99;
-    private int colorMode = 0; // 0=utama, 1=merah+biru, 2=biru, 3=merah, 4=hitam, 5=putih, 6=warna-warni
+    private int colorMode = 0;
     private int baseAlpha = 160;
     private float baseWidth = 1.5f;
 
@@ -104,9 +101,9 @@ public class StickerRenderer {
 
     private void applyPaints() {
         float densityFade = 1.0f;
-        if (level == 2) densityFade = 0.90f;
-        else if (level == 3) densityFade = 0.78f;
-        else if (level == 4) densityFade = 0.64f;
+        if (level == 2) densityFade = 0.86f;
+        else if (level == 3) densityFade = 0.72f;
+        else if (level == 4) densityFade = 0.56f;
         else if (level == 5) densityFade = 0.76f;
 
         for (int i = 0; i < GROUPS; i++) {
@@ -116,7 +113,6 @@ public class StickerRenderer {
             } else if (colorMode == 6) {
                 col = PALETTE_RAINBOW[i % PALETTE_RAINBOW.length];
             } else if (colorMode == 1) {
-                // merah & biru selaras seperti stiker plastik
                 col = (i % 2 == 0) ? 0xEF4444 : 0x3B82F6;
             } else if (colorMode == 2) {
                 col = 0x3B82F6;
@@ -127,11 +123,10 @@ public class StickerRenderer {
             } else if (colorMode == 5) {
                 col = 0xFFFFFF;
             } else {
-                // Mode ikut warna garis utama: tetap pakai rgb utama dengan gradasi alpha lembut antar grup
                 col = rgb;
             }
 
-            float aMul = (i == G_TICK) ? 1.0f : (0.95f - (i % 3) * 0.14f) * densityFade;
+            float aMul = (i == G_TICK) ? 1.0f : (0.95f - (i % 3) * 0.12f) * densityFade;
             float wMul = (i == G_TICK) ? 1.30f : ((i % 2 == 0) ? 1.05f : 0.85f);
 
             int alpha = Math.max(0, Math.min(255, Math.round(baseAlpha * aMul)));
@@ -161,7 +156,7 @@ public class StickerRenderer {
         lengths[group] = n + 4;
     }
 
-    // Menggambar 1 pantulan (garis datang ke titik rel + garis pantulan) dengan warna grup yang sama agar nyambung
+    // Menggambar 1 pantulan (garis datang ke titik rel + garis pantulan 1 sisi) dengan warna grup yang sama
     private void addConnectedBounce(int group, float startU, float startV, float hitU, float hitV, float outDu, float outDv) {
         add(group, startU, startV, hitU, hitV);
 
@@ -195,62 +190,67 @@ public class StickerRenderer {
         }
     }
 
-    // Layer 1 (STK1): paling sederhana — diamond utama & 1 pantulan dasar
-    private void layer1Simple() {
-        addTicks(false);
-        for (int i = 1; i < 8; i++) {
-            if (i == 4) continue;
-            int g = (i < 4) ? 0 : 1;
-            addConnectedBounce(g, 4f, TABLE_V * 0.5f, i, 0f, (i - 4f) * 1.2f, TABLE_V);
-            addConnectedBounce(g, 4f, TABLE_V * 0.5f, i, TABLE_V, (i - 4f) * 1.2f, -TABLE_V);
+    // Menambah kipas 1 pantulan yang setara di keempat sisi rel dari titik-titik pada grid langkah `step`
+    private void addBalancedOneBankPass(float step, int maxRaysPerSide, float spreadScale, int groupOffset) {
+        for (float u = step; u < TABLE_U - EPS; u += step) {
+            int gTop = (groupOffset + Math.round(u / step)) % 5;
+            int gBot = (groupOffset + Math.round(u / step) + 1) % 5;
+
+            for (int r = 1; r <= maxRaysPerSide; r++) {
+                float sx = r * spreadScale;
+                float startULeft = Math.max(0f, u - sx * 0.6f);
+                float startURight = Math.min(TABLE_U, u + sx * 0.6f);
+
+                // Rel atas (v = 0) -> pantul ke dalam (dy = +TABLE_V)
+                addConnectedBounce(gTop, startULeft, TABLE_V * 0.5f, u, 0f, -sx, TABLE_V);
+                addConnectedBounce(gTop, startURight, TABLE_V * 0.5f, u, 0f,  sx, TABLE_V);
+
+                // Rel bawah (v = TABLE_V) -> pantul ke dalam (dy = -TABLE_V)
+                addConnectedBounce(gBot, startULeft, TABLE_V * 0.5f, u, TABLE_V, -sx, -TABLE_V);
+                addConnectedBounce(gBot, startURight, TABLE_V * 0.5f, u, TABLE_V,  sx, -TABLE_V);
+            }
+        }
+
+        for (float v = step; v < TABLE_V - EPS; v += step) {
+            int gLeft = (groupOffset + Math.round(v / step) + 2) % 5;
+            int gRight = (groupOffset + Math.round(v / step) + 3) % 5;
+
+            for (int r = 1; r <= maxRaysPerSide; r++) {
+                float sy = r * spreadScale * 0.65f;
+                float startVTop = Math.max(0f, v - sy * 0.6f);
+                float startVBot = Math.min(TABLE_V, v + sy * 0.6f);
+
+                // Rel kiri (u = 0) -> pantul ke dalam (dx = +TABLE_U)
+                addConnectedBounce(gLeft, TABLE_U * 0.5f, startVTop, 0f, v, TABLE_U, -sy);
+                addConnectedBounce(gLeft, TABLE_U * 0.5f, startVBot, 0f, v, TABLE_U,  sy);
+
+                // Rel kanan (u = TABLE_U) -> pantul ke dalam (dx = -TABLE_U)
+                addConnectedBounce(gRight, TABLE_U * 0.5f, startVTop, TABLE_U, v, -TABLE_U, -sy);
+                addConnectedBounce(gRight, TABLE_U * 0.5f, startVBot, TABLE_U, v, -TABLE_U,  sy);
+            }
         }
     }
 
-    // Layer 2 (STK2): tambahan pantulan 1 sisi dari titik diamond utama
-    private void layer2MoreBank() {
-        for (int i = 1; i < 8; i++) {
-            int g = 2;
-            addConnectedBounce(g, 0f, TABLE_V * 0.5f, i, 0f, 2.0f, TABLE_V);
-            addConnectedBounce(g, TABLE_U, TABLE_V * 0.5f, i, TABLE_V, -2.0f, -TABLE_V);
-        }
-        for (int j = 1; j < 4; j++) {
-            int g = 3;
-            addConnectedBounce(g, TABLE_U * 0.5f, 0f, 0f, j, TABLE_U, (j - 2f) * 1.1f);
-            addConnectedBounce(g, TABLE_U * 0.5f, TABLE_V, TABLE_U, j, -TABLE_U, (j - 2f) * 1.1f);
-        }
-    }
+    // STK1..STK4: setara 4 sisi, makin tinggi level makin kaya sudut & titik pantulan 1 sisi
+    private void buildOneBankProgressive(int lv) {
+        addTicks(lv >= 3);
 
-    // Layer 3 (STK3): tambahan titik tengah/setengah-diamond & pantulan 1 sisi
-    private void layer3CombinedPlus() {
-        addTicks(true);
-        for (int k = 1; k < 16; k += 2) {
-            float u = k * 0.5f;
-            int g = 0;
-            addConnectedBounce(g, u * 0.5f, TABLE_V, u, 0f, -1.6f, TABLE_V);
-            addConnectedBounce(g, Math.min(TABLE_U, u + 1.5f), 0f, u, TABLE_V, 1.6f, -TABLE_V);
-        }
-        for (int k = 1; k < 8; k += 2) {
-            float v = k * 0.5f;
-            int g = 1;
-            addConnectedBounce(g, TABLE_U * 0.25f, v, 0f, v, TABLE_U, -1.2f);
-            addConnectedBounce(g, TABLE_U * 0.75f, v, TABLE_U, v, -TABLE_U, 1.2f);
-        }
-    }
+        // STK1: fondasi 1 pantulan yang setara di semua sisi (titik utama step 1.0)
+        addBalancedOneBankPass(1.0f, 2, 1.35f, 0);
 
-    // Layer 4 (STK4): tambahan 1 pantulan lebih rapat di seluruh sisi meja
-    private void layer4DenseOneBank() {
-        for (int k = 1; k < 16; k++) {
-            if (k == 8) continue;
-            float u = k * 0.5f;
-            int g = 4;
-            addConnectedBounce(g, 0f, 0f, u, TABLE_V, (u - 4f) * 0.8f, -TABLE_V);
-            addConnectedBounce(g, TABLE_U, TABLE_V, u, 0f, (u - 4f) * 0.8f, TABLE_V);
+        // STK2: ditambah variasi sudut lebih lebar & titik tengah
+        if (lv >= 2) {
+            addBalancedOneBankPass(1.0f, 4, 1.85f, 1);
         }
-        for (int k = 1; k < 8; k++) {
-            float v = k * 0.5f;
-            int g = 2;
-            addConnectedBounce(g, 0f, TABLE_V, TABLE_U, v, -TABLE_U, (v - 2f) * 0.8f);
-            addConnectedBounce(g, TABLE_U, 0f, 0f, v, TABLE_U, (v - 2f) * 0.8f);
+
+        // STK3: ditambah titik setengah-diamond (step 0.5)
+        if (lv >= 3) {
+            addBalancedOneBankPass(0.5f, 2, 1.25f, 2);
+        }
+
+        // STK4: diperkaya lagi sudut 1 pantul pada titik setengah-diamond
+        if (lv >= 4) {
+            addBalancedOneBankPass(0.5f, 4, 1.75f, 3);
         }
     }
 
@@ -258,7 +258,6 @@ public class StickerRenderer {
     private void buildPocketEntryFull() {
         addTicks(true);
 
-        // Garis kisi tipis acuan posisi bola di meja
         for (int i = 1; i < 8; i++) {
             add(3, i, 0f, i, TABLE_V);
         }
@@ -266,7 +265,6 @@ public class StickerRenderer {
             add(4, 0f, j, TABLE_U, j);
         }
 
-        // Kipas garis menuju ke-6 lubang dari seluruh titik tepi dan perpotongan meja
         for (int p = 0; p < POCKETS.length; p++) {
             float pu = POCKETS[p][0];
             float pv = POCKETS[p][1];
@@ -308,10 +306,7 @@ public class StickerRenderer {
         tickV = tick / pxV;
 
         if (level >= 1 && level <= 4) {
-            layer1Simple();
-            if (level >= 2) layer2MoreBank();
-            if (level >= 3) layer3CombinedPlus();
-            if (level >= 4) layer4DenseOneBank();
+            buildOneBankProgressive(level);
         } else if (level == 5) {
             buildPocketEntryFull();
         }
