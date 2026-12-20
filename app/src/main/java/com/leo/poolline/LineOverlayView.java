@@ -385,7 +385,6 @@ public class LineOverlayView extends View {
         canvas.drawCircle(objX, objY, r, pMarker);
 
         if (useHandle) {
-        }
             drawH(canvas, cueX, cueY, Color.WHITE);
             drawH(canvas, objX, objY, Color.rgb(255, 70, 70));
         }
@@ -403,9 +402,11 @@ public class LineOverlayView extends View {
         pHandleFill.setColor(Color.argb(70, rr, gg, bb));
         if (dist > ballRadius + 22f) {
             c.drawLine(bx + ux * ballRadius, by + uy * ballRadius, hx - ux * 22f, hy - uy * 22f, pHandleBorder);
+        }
 
         c.drawCircle(hx, hy, 22f, pHandleFill);
         c.drawCircle(hx, hy, 22f, pHandleBorder);
+    }
 
     public void clampToViewport(int vw, int vh) {
         if (vw <= 0 || vh <= 0) return;
@@ -426,6 +427,7 @@ public class LineOverlayView extends View {
             tRight = cx + nw;
             tTop = cy - nh;
             tBottom = cy + nh;
+        }
 
         float dx = 0f, dy = 0f;
         float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
@@ -443,10 +445,13 @@ public class LineOverlayView extends View {
         objX = Math.max(pad, Math.min(vw - pad, objX));
         objY = Math.max(pad, Math.min(vh - pad, objY));
         invalidate();
+    }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w > 0 && h > 0) {
             clampToViewport(w, h);
-}}}}
+        }
+    }
+}
