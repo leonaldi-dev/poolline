@@ -374,6 +374,8 @@ public class LineOverlayView extends View {
                 cx = hx;
                 cy = hy;
             }
+        }
+
         pMarker.setStyle(Paint.Style.STROKE);
         pMarker.setStrokeWidth(3.5f);
         pMarker.setColor(Color.argb(lineAlpha, 255, 255, 255));
