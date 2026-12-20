@@ -449,6 +449,4 @@ public class LineOverlayView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w > 0 && h > 0) {
             clampToViewport(w, h);
-
-
 }}}}
