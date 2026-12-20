@@ -4,267 +4,112 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.DashPathEffect;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
-import android.view.MotionEvent;
 import android.view.View;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class LineOverlayView extends View {
-
-    public static final int HANDLE_NONE = -1;
-    public static final int HANDLE_TABLE_TL = 0;
-    public static final int HANDLE_TABLE_TR = 1;
-    public static final int HANDLE_TABLE_BR = 2;
-    public static final int HANDLE_TABLE_BL = 3;
-    public static final int HANDLE_CUE = 4;
-    public static final int HANDLE_OBJ = 5;
-    public static final int HANDLE_BANK_CUE = 6;
-    public static final int HANDLE_TABLE_MOVE = 7;
-
-    private static final float TOUCH_SLOP_PX = 8f;
-    private static final float SMOOTH_FACTOR = 0.72f;
-
-    private final SharedPreferences prefs;
-
-    private final Paint aimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint aimGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint ballLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint ballLineGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bouncePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bounceGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bankRayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bankBouncePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    private final Paint tableBoxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint tableFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cornerHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cornerHandleStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cueHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint objHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bankHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint handleRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    private final StickerRenderer stickerRenderer = new StickerRenderer();
-
-    private final Path cuePath = new Path();
-    private final Path objPath = new Path();
-    private final Path bankPath = new Path();
-
-    private float tLeft, tTop, tRight, tBottom;
-    private float cueX, cueY;
-    private float objX, objY;
-    private float bankCueX, bankCueY;
-
-    private boolean hasBankCircle = false;
-    private boolean showTableMapping = true;
-    private boolean showBallMapping = true;
-    private boolean isTableLocked = false;
     private boolean isHidden = false;
+    private boolean showBounceLines = true;
+    private boolean showAimLines = true;
+    public boolean isShowAimLines() { return showAimLines; }
+    public void setShowAimLines(boolean show) { showAimLines = show; invalidate(); }
+    private final StickerRenderer stickerRenderer = new StickerRenderer();
+    private boolean isTableLocked = false;
+    private final android.graphics.RectF stickerBox = new android.graphics.RectF();
 
-    private int activeHandle = HANDLE_NONE;
-    private boolean dragCommitted = false;
-    private float dragStartX = 0f;
-    private float dragStartY = 0f;
-    private float lastTouchX = 0f;
-    private float lastTouchY = 0f;
-    private float moveStartLeft, moveStartTop, moveStartRight, moveStartBottom;
-    private float moveStartCueX, moveStartCueY, moveStartObjX, moveStartObjY;
+    private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f;
+    private float pocketW = 80f, outlineW = 2f, hOffX = 70.7f, hOffY = 70.7f;
+    private int lineAlpha = 235, bandAlpha = 60, maxBanks = 2, hue = 150, sat = 100;
+    private int baseColor = Color.GREEN;
+    private boolean showPockets = true, useHandle = true, drawBand = true;
+    private boolean outlineOn = true, showBounceMarks = false;
+    private boolean clampBalls = true;
+    private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
+    private float cueX = 620f, cueY = 600f, objX = 1150f, objY = 520f;
 
-    private int primaryColor = Color.rgb(0, 255, 153);
-    private int strokeWidthPx = 4;
-    private int glowAlpha = 125;
-    private int bounceCount = 1;
-    private boolean showAimLine = true;
-    private boolean showBallLine = true;
-    private boolean showBankRay = false;
+    private final float[] hsv = new float[3];
+    private final float[] tAx = new float[6];
+    private final float[] tAy = new float[6];
+    private final float[] tBx = new float[6];
+    private final float[] tBy = new float[6];
+    private float cT0, cT1;
 
-    private final List<Float> cuePts = new ArrayList<>();
-    private final List<Float> objPts = new ArrayList<>();
-    private final List<Float> bankPts = new ArrayList<>();
+    private final Paint pTable = new Paint(1);
+    private final Paint pBand = new Paint(1);
+    private final Paint pLine = new Paint(1);
+    private final Paint pPocket = new Paint(1);
+    private final Paint pGhost = new Paint(1);
+    private final Paint pMarker = new Paint(1);
+    private final Paint pOutline = new Paint(1);
+    private final Paint pHandleFill = new Paint(1);
+    private final Paint pHandleBorder = new Paint(1);
+    private final SharedPreferences prefs;
 
     public LineOverlayView(Context context) {
         super(context);
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-        prefs = context.getSharedPreferences("pool_prefs", Context.MODE_PRIVATE);
-        initPaints();
-        loadSettings();
+        prefs = context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        pTable.setStyle(Paint.Style.STROKE);
+        pBand.setStyle(Paint.Style.STROKE);
+        pBand.setStrokeCap(Paint.Cap.ROUND);
+        pLine.setStyle(Paint.Style.STROKE);
+        pLine.setStrokeCap(Paint.Cap.ROUND);
+        pPocket.setStyle(Paint.Style.STROKE);
+        pPocket.setStrokeCap(Paint.Cap.ROUND);
+        pOutline.setStyle(Paint.Style.STROKE);
+        pOutline.setStrokeCap(Paint.Cap.ROUND);
+        pGhost.setStyle(Paint.Style.STROKE);
+        pHandleFill.setStyle(Paint.Style.FILL);
+        pHandleBorder.setStyle(Paint.Style.STROKE);
+        loadPrefs();
         loadMapping();
     }
 
-    private void initPaints() {
-        aimPaint.setStyle(Paint.Style.STROKE);
-        aimPaint.setStrokeCap(Paint.Cap.ROUND);
-        aimPaint.setStrokeJoin(Paint.Join.ROUND);
-
-        aimGlowPaint.setStyle(Paint.Style.STROKE);
-        aimGlowPaint.setStrokeCap(Paint.Cap.ROUND);
-        aimGlowPaint.setStrokeJoin(Paint.Join.ROUND);
-
-        ballLinePaint.setStyle(Paint.Style.STROKE);
-        ballLinePaint.setStrokeCap(Paint.Cap.ROUND);
-        ballLinePaint.setStrokeJoin(Paint.Join.ROUND);
-
-        ballLineGlowPaint.setStyle(Paint.Style.STROKE);
-        ballLineGlowPaint.setStrokeCap(Paint.Cap.ROUND);
-        ballLineGlowPaint.setStrokeJoin(Paint.Join.ROUND);
-
-        bouncePaint.setStyle(Paint.Style.STROKE);
-        bouncePaint.setStrokeCap(Paint.Cap.ROUND);
-        bouncePaint.setStrokeJoin(Paint.Join.ROUND);
-        bouncePaint.setPathEffect(new DashPathEffect(new float[]{14f, 10f}, 0f));
-
-        bounceGlowPaint.setStyle(Paint.Style.STROKE);
-        bounceGlowPaint.setStrokeCap(Paint.Cap.ROUND);
-        bounceGlowPaint.setStrokeJoin(Paint.Join.ROUND);
-        bounceGlowPaint.setPathEffect(new DashPathEffect(new float[]{14f, 10f}, 0f));
-
-        bankRayPaint.setStyle(Paint.Style.STROKE);
-        bankRayPaint.setStrokeCap(Paint.Cap.ROUND);
-        bankRayPaint.setStrokeJoin(Paint.Join.ROUND);
-
-        bankBouncePaint.setStyle(Paint.Style.STROKE);
-        bankBouncePaint.setStrokeCap(Paint.Cap.ROUND);
-        bankBouncePaint.setStrokeJoin(Paint.Join.ROUND);
-        bankBouncePaint.setPathEffect(new DashPathEffect(new float[]{12f, 8f}, 0f));
-
-        tableBoxPaint.setStyle(Paint.Style.STROKE);
-        tableBoxPaint.setStrokeWidth(3f);
-        tableBoxPaint.setColor(Color.argb(230, 255, 255, 255));
-
-        tableFillPaint.setStyle(Paint.Style.FILL);
-        tableFillPaint.setColor(Color.argb(14, 0, 255, 153));
-
-        cornerHandlePaint.setStyle(Paint.Style.FILL);
-        cornerHandlePaint.setColor(Color.argb(225, 255, 255, 255));
-
-        cornerHandleStroke.setStyle(Paint.Style.STROKE);
-        cornerHandleStroke.setStrokeWidth(2.5f);
-        cornerHandleStroke.setColor(Color.argb(240, 15, 23, 42));
-
-        cueHandlePaint.setStyle(Paint.Style.FILL);
-        cueHandlePaint.setColor(Color.argb(235, 255, 255, 255));
-
-        objHandlePaint.setStyle(Paint.Style.FILL);
-        objHandlePaint.setColor(Color.argb(235, 255, 214, 10));
-
-        bankHandlePaint.setStyle(Paint.Style.FILL);
-        bankHandlePaint.setColor(Color.argb(235, 56, 189, 248));
-
-        handleRingPaint.setStyle(Paint.Style.STROKE);
-        handleRingPaint.setStrokeWidth(2.5f);
-        handleRingPaint.setColor(Color.argb(240, 15, 23, 42));
-
-        applyVisualStyles();
+    private void applyColor() {
+        hsv[0] = hue;
+        hsv[1] = sat / 100f;
+        hsv[2] = 1f;
+        baseColor = Color.HSVToColor(hsv);
     }
 
-    private void applyVisualStyles() {
-        int r = Color.red(primaryColor);
-        int g = Color.green(primaryColor);
-        int b = Color.blue(primaryColor);
-
-        aimPaint.setColor(Color.argb(245, r, g, b));
-        aimPaint.setStrokeWidth(strokeWidthPx);
-
-        aimGlowPaint.setColor(Color.argb(glowAlpha, r, g, b));
-        aimGlowPaint.setStrokeWidth(strokeWidthPx * 3.2f);
-
-        ballLinePaint.setColor(Color.argb(235, r, g, b));
-        ballLinePaint.setStrokeWidth(Math.max(2f, strokeWidthPx * 0.9f));
-
-        ballLineGlowPaint.setColor(Color.argb((int) (glowAlpha * 0.85f), r, g, b));
-        ballLineGlowPaint.setStrokeWidth(strokeWidthPx * 2.8f);
-
-        bouncePaint.setColor(Color.argb(210, 255, 255, 255));
-        bouncePaint.setStrokeWidth(Math.max(2f, strokeWidthPx * 0.85f));
-
-        bounceGlowPaint.setColor(Color.argb((int) (glowAlpha * 0.65f), r, g, b));
-        bounceGlowPaint.setStrokeWidth(strokeWidthPx * 2.4f);
-
-        bankRayPaint.setColor(Color.argb(235, 56, 189, 248));
-        bankRayPaint.setStrokeWidth(Math.max(2f, strokeWidthPx * 0.9f));
-
-        bankBouncePaint.setColor(Color.argb(220, 250, 204, 21));
-        bankBouncePaint.setStrokeWidth(Math.max(2f, strokeWidthPx * 0.85f));
-
-        tableFillPaint.setColor(Color.argb(14, r, g, b));
-        stickerRenderer.syncWithPrimaryColor(primaryColor);
-    }
-
-    public void loadSettings() {
-        int colorIdx = prefs.getInt("line_color_idx", 0);
-        switch (colorIdx) {
-            case 1: primaryColor = Color.rgb(0, 229, 255); break;
-            case 2: primaryColor = Color.rgb(255, 59, 92); break;
-            case 3: primaryColor = Color.rgb(255, 214, 10); break;
-            case 4: primaryColor = Color.rgb(255, 255, 255); break;
-            case 5: primaryColor = Color.rgb(191, 90, 242); break;
-            default: primaryColor = Color.rgb(0, 255, 153); break;
-        }
-
-        strokeWidthPx = Math.max(2, Math.min(12, prefs.getInt("line_width", 4)));
-        int glowPct = Math.max(0, Math.min(100, prefs.getInt("glow_pct", 50)));
-        glowAlpha = (int) (glowPct * 2.5f);
-        bounceCount = Math.max(1, Math.min(2, prefs.getInt("bounce_count", 1)));
-        showAimLine = prefs.getBoolean("show_aim_line", true);
-        showBallLine = prefs.getBoolean("show_ball_line", true);
-        showBankRay = prefs.getBoolean("show_bank_ray", false);
-        isTableLocked = prefs.getBoolean("table_locked", false);
-
-        int stkLevel = prefs.getInt("sticker_level", 0);
-        int stkColorMode = prefs.getInt("sticker_color_mode", 0);
-        int stkWidthSteps = prefs.getInt("sticker_width_steps", 3);
-        int stkAlpha = prefs.getInt("sticker_alpha", 160);
-
-        stickerRenderer.setLevel(stkLevel);
-        stickerRenderer.configure(stkColorMode, stkWidthSteps, stkAlpha);
-
-        applyVisualStyles();
-        invalidate();
+    public void loadPrefs() {
+        lineWidth = prefs.getInt("line_width", 4);
+        bandWidth = prefs.getInt("band_width", 14);
+        lineAlpha = prefs.getInt("line_alpha", 235);
+        bandAlpha = prefs.getInt("band_alpha", 60);
+        ballRadius = prefs.getInt("ball_radius", 26);
+        sensitivity = prefs.getInt("sensitivity", 10) / 10f;
+        maxBanks = prefs.getInt("max_banks", 2);
+        pocketW = prefs.getInt("pocket_w", 80);
+        showPockets = prefs.getBoolean("show_pockets", true);
+        useHandle = prefs.getBoolean("use_handle", true);
+        outlineOn = prefs.getBoolean("outline_on", true);
+        outlineW = prefs.getInt("outline_w", 2);
+        showBounceMarks = prefs.getBoolean("show_bounce_marks", false);
+        clampBalls = prefs.getBoolean("clamp_balls", true);
+        applyClamp();
+        float hd = prefs.getInt("handle_dist", 100);
+        hOffX = hd * 0.7071f;
+        hOffY = hd * 0.7071f;
+        hue = prefs.getInt("color_hue", 150);
+        sat = prefs.getInt("color_sat", 100);
+        stickerRenderer.configure(prefs.getInt("sticker_color", 0), prefs.getInt("sticker_width", 3), prefs.getInt("sticker_alpha", 160));
+        applyColor();
     }
 
     public void loadMapping() {
-        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
-        float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-
-        float defL = w * 0.14f;
-        float defR = w * 0.86f;
-        float defT = h * 0.20f;
-        float defB = h * 0.80f;
-
-        tLeft = prefs.getFloat("map_t_left", defL);
-        tTop = prefs.getFloat("map_t_top", defT);
-        tRight = prefs.getFloat("map_t_right", defR);
-        tBottom = prefs.getFloat("map_t_bottom", defB);
-
-        cueX = prefs.getFloat("map_cue_x", (tLeft + tRight) * 0.32f);
-        cueY = prefs.getFloat("map_cue_y", (tTop + tBottom) * 0.50f);
-
-        objX = prefs.getFloat("map_obj_x", (tLeft + tRight) * 0.68f);
-        objY = prefs.getFloat("map_obj_y", (tTop + tBottom) * 0.42f);
-
-        hasBankCircle = prefs.getBoolean("map_has_bank", false);
-        bankCueX = prefs.getFloat("map_bank_x", cueX);
-        bankCueY = prefs.getFloat("map_bank_y", cueY - 60f);
-
-        clampAllToViewport(w, h);
-        clampBallsToTableBox();
-        if (!hasBankCircle) {
-            bankCueX = Math.max(24f, Math.min(w - 24f, cueX));
-            bankCueY = Math.max(24f, Math.min(h - 24f, cueY - 56f));
-        }
-        invalidate();
+        tLeft = prefs.getFloat("map_t_left", 220f);
+        tTop = prefs.getFloat("map_t_top", 260f);
+        tRight = prefs.getFloat("map_t_right", 1900f);
+        tBottom = prefs.getFloat("map_t_bottom", 920f);
+        cueX = prefs.getFloat("map_cue_x", 620f);
+        cueY = prefs.getFloat("map_cue_y", 600f);
+        objX = prefs.getFloat("map_obj_x", 1150f);
+        objY = prefs.getFloat("map_obj_y", 520f);
+        applyClamp();
     }
 
     public void saveMapping() {
-        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
-        float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-        clampAllToViewport(w, h);
-        clampBallsToTableBox();
+        applyClamp();
         prefs.edit()
                 .putFloat("map_t_left", tLeft)
                 .putFloat("map_t_top", tTop)
@@ -274,453 +119,350 @@ public class LineOverlayView extends View {
                 .putFloat("map_cue_y", cueY)
                 .putFloat("map_obj_x", objX)
                 .putFloat("map_obj_y", objY)
-                .putBoolean("map_has_bank", hasBankCircle)
-                .putFloat("map_bank_x", bankCueX)
-                .putFloat("map_bank_y", bankCueY)
                 .putBoolean("table_locked", isTableLocked)
                 .commit();
     }
 
-    public void setTableMappingVisible(boolean visible) {
-        this.showTableMapping = visible;
+    public float getSens() { return sensitivity; }
+
+    public float px(int id) {
+        if (id == 1) return cueX + (useHandle ? hOffX : 0f);
+        if (id == 2) return objX + (useHandle ? hOffX : 0f);
+        return id == 3 ? tLeft : tRight;
+    }
+
+    public float py(int id) {
+        if (id == 1) return cueY + (useHandle ? hOffY : 0f);
+        if (id == 2) return objY + (useHandle ? hOffY : 0f);
+        return id == 3 ? tTop : tBottom;
+    }
+
+    public void moveTo(int id, float x, float y) {
+        float ox = (id <= 2 && useHandle) ? hOffX : 0f;
+        float oy = (id <= 2 && useHandle) ? hOffY : 0f;
+        if (id == 1) { cueX = x - ox; cueY = y - oy; }
+        else if (id == 2) { objX = x - ox; objY = y - oy; }
+        else if (id == 3) { tLeft = x; tTop = y; }
+        else { tRight = x; tBottom = y; }
+        applyClamp();
         invalidate();
     }
 
-    public void setBallMappingVisible(boolean visible) {
-        this.showBallMapping = visible;
+    private void applyClamp() {
+        if (!clampBalls) return;
+        float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
+        float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
+        cueX = Math.max(mnX, Math.min(mxX, cueX));
+        cueY = Math.max(mnY, Math.min(mxY, cueY));
+        objX = Math.max(mnX, Math.min(mxX, objX));
+        objY = Math.max(mnY, Math.min(mxY, objY));
+    }
+    public int getBaseColor() { return baseColor; }
+
+    public void cycleTheme() {
+        hue = (hue + 30) % 361;
+        prefs.edit().putInt("color_hue", hue).putBoolean("table_locked", isTableLocked)
+                .commit();
+        applyColor();
         invalidate();
     }
 
-    public void setTableLocked(boolean locked) {
-        this.isTableLocked = locked;
-        if (locked) {
-            saveMapping();
+    public void setHidden(boolean h) { isHidden = h; invalidate(); }
+    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
+    public boolean isBounceLinesEnabled() { return showBounceLines; }
+    public StickerRenderer getStickerRenderer() { return stickerRenderer; }
+    public void setTableLocked(boolean l) { isTableLocked = l; invalidate(); }
+
+    private int tc(int a) {
+        if (a < 0) a = 0;
+        if (a > 255) a = 255;
+        return Color.argb(a, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor));
+    }
+
+    private void drawOutlinedLine(Canvas c, float x1, float y1, float x2, float y2, Paint core, int coreAlpha, float factor) {
+        if (outlineOn && outlineW > 0f) {
+            pOutline.setStrokeWidth(core.getStrokeWidth() + outlineW * 2f * factor);
+            pOutline.setColor(Color.argb(Math.min(220, coreAlpha), 0, 0, 0));
+            c.drawLine(x1, y1, x2, y2, pOutline);
         }
-        invalidate();
+        c.drawLine(x1, y1, x2, y2, core);
     }
 
-    public void setHidden(boolean hidden) {
-        this.isHidden = hidden;
-        invalidate();
+    private void drawAimSegment(Canvas c, float x1, float y1, float x2, float y2) {
+        if (drawBand) c.drawLine(x1, y1, x2, y2, pBand);
+        drawOutlinedLine(c, x1, y1, x2, y2, pLine, lineAlpha, 1f);
     }
 
-    public int getStickerLevel() {
-        return stickerRenderer.getLevel();
+    private void setTips(int i, float ax, float ay, float bx, float by) {
+        tAx[i] = ax; tAy[i] = ay; tBx[i] = bx; tBy[i] = by;
     }
 
-    public int cycleStickerLevel() {
-        stickerRenderer.cycleLevel();
-        prefs.edit().putInt("sticker_level", stickerRenderer.getLevel()).apply();
-        invalidate();
-        return stickerRenderer.getLevel();
-    }
-
-    public void setStickerLevel(int level) {
-        stickerRenderer.setLevel(level);
-        prefs.edit().putInt("sticker_level", stickerRenderer.getLevel()).apply();
-        invalidate();
-    }
-
-    public void setBankRayEnabled(boolean enabled) {
-        this.showBankRay = enabled;
-        if (enabled && !hasBankCircle) {
-            float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
-            float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-            hasBankCircle = true;
-            bankCueX = Math.max(24f, Math.min(w - 24f, cueX));
-            bankCueY = Math.max(24f, Math.min(h - 24f, cueY - 64f));
+    private boolean clipTest(float p, float q) {
+        if (Math.abs(p) < 1e-6f) return q >= 0f;
+        float r = q / p;
+        if (p < 0f) {
+            if (r > cT1) return false;
+            if (r > cT0) cT0 = r;
+        } else {
+            if (r < cT0) return false;
+            if (r < cT1) cT1 = r;
         }
-        prefs.edit().putBoolean("show_bank_ray", enabled).apply();
-        invalidate();
+        return true;
     }
 
-    public boolean isBankRayEnabled() {
-        return showBankRay;
+    // Tiap lubang = celah antara dua ujung bibir. Titik bidik dipilih di celah
+    // yang paling lega dari kedua ujung bibir. Garis dipotong di batas kotak putih.
+    private void drawPocketLines(Canvas c, float minX, float minY, float maxX, float maxY) {
+        float r = ballRadius;
+        float w = Math.min(pocketW, Math.min(maxX - minX, maxY - minY) / 3f);
+        float hs = Math.min(pocketW * 0.75f, (maxX - minX) / 4f);
+        float mx = (minX + maxX) * 0.5f;
+
+        setTips(0, minX + w, minY, minX, minY + w);
+        setTips(1, mx - hs, minY, mx + hs, minY);
+        setTips(2, maxX - w, minY, maxX, minY + w);
+        setTips(3, minX + w, maxY, minX, maxY - w);
+        setTips(4, mx - hs, maxY, mx + hs, maxY);
+        setTips(5, maxX - w, maxY, maxX, maxY - w);
+
+        int okA = Math.max(70, lineAlpha / 2);
+        int badA = Math.max(22, okA / 4);
+        pPocket.setColor(baseColor);
+        pPocket.setStrokeWidth(Math.max(1.5f, lineWidth * 0.55f));
+        float dotR = Math.max(3f, lineWidth);
+        float e = 0.5f;
+
+        for (int i = 0; i < 6; i++) {
+            float ax = tAx[i], ay = tAy[i], bx = tBx[i], by = tBy[i];
+            float jax = ax - objX, jay = ay - objY;
+            float jbx = bx - objX, jby = by - objY;
+            float bestScore = -1e9f, bestM = -1f, bestPx = 0f, bestPy = 0f;
+
+            for (int k = 0; k <= 10; k++) {
+                float s = k / 10f;
+                float px = ax + (bx - ax) * s;
+                float py = ay + (by - ay) * s;
+                float vx = px - objX, vy = py - objY;
+                float dd = (float) Math.sqrt(vx * vx + vy * vy);
+                if (dd < 1f) continue;
+                float d1 = Math.abs(vx * jay - vy * jax) / dd;
+                float d2 = Math.abs(vx * jby - vy * jbx) / dd;
+                float m = Math.min(d1, d2);
+                float score = m - Math.abs(s - 0.5f) * 2f;
+                if (score > bestScore) {
+                    bestScore = score; bestM = m; bestPx = px; bestPy = py;
+                }
+            }
+            if (bestM < 0f) continue;
+
+            boolean ok = bestM >= r;
+            int a = ok ? okA : badA;
+            pPocket.setAlpha(a);
+
+            float sdx = bestPx - objX, sdy = bestPy - objY;
+            cT0 = 0f;
+            cT1 = 1f;
+            if (clipTest(-sdx, objX - (minX - e)) && clipTest(sdx, (maxX + e) - objX)
+                    && clipTest(-sdy, objY - (minY - e)) && clipTest(sdy, (maxY + e) - objY)
+                    && cT1 > cT0) {
+                float x0 = objX + sdx * cT0, y0 = objY + sdy * cT0;
+                float x1 = objX + sdx * cT1, y1 = objY + sdy * cT1;
+                drawOutlinedLine(c, x0, y0, x1, y1, pPocket, a, 0.5f);
+                if (ok && cT1 > 0.98f) {
+                    float cpx = Math.max(minX + dotR, Math.min(maxX - dotR, bestPx));
+                    float cpy = Math.max(minY + dotR, Math.min(maxY - dotR, bestPy));
+                    pMarker.setStyle(Paint.Style.FILL);
+                    pMarker.setColor(tc(okA));
+                    c.drawCircle(cpx, cpy, dotR, pMarker);
+                }
+            }
+        }
     }
 
-    private void clampAllToViewport(float w, float h) {
-        if (w <= 0 || h <= 0) return;
-        float minW = 140f;
-        float minH = 90f;
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (isHidden) return;
+        applyClamp();
 
-        if (tRight - tLeft < minW) {
+        final float r = ballRadius;
+        final float minX = Math.min(tLeft, tRight);
+        final float maxX = Math.max(tLeft, tRight);
+        final float minY = Math.min(tTop, tBottom);
+        final float maxY = Math.max(tTop, tBottom);
+
+        stickerRenderer.syncWithPrimaryColor(baseColor);
+        stickerBox.set(minX, minY, maxX, maxY);
+        stickerRenderer.draw(canvas, stickerBox);
+        if (!showAimLines) return;
+
+
+
+        // kotak putih hanya tampil saat meja belum dikunci
+        if (!isTableLocked) {
+            pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
+            pTable.setStrokeWidth(2.5f);
+            canvas.drawRect(minX, minY, maxX, maxY, pTable);
+            pMarker.setStyle(Paint.Style.FILL);
+            pMarker.setColor(Color.argb(210, 255, 255, 255));
+            canvas.drawCircle(tLeft, tTop, 16f, pMarker);
+            canvas.drawCircle(tRight, tBottom, 16f, pMarker);
+        }
+
+        drawBand = bandWidth >= 1f && bandAlpha > 0;
+        pBand.setColor(tc(bandAlpha));
+        pBand.setStrokeWidth(Math.max(1f, bandWidth));
+        pLine.setColor(tc(lineAlpha));
+        pLine.setStrokeWidth(Math.max(1f, lineWidth));
+        if (showPockets && showAimLines) drawPocketLines(canvas, minX, minY, maxX, maxY);
+
+        float dx = objX - cueX;
+        float dy = objY - cueY;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len > 1f) {
+            float ux = dx / len;
+            float uy = dy / len;
+
+            drawAimSegment(canvas, cueX, cueY, objX, objY);
+
+            // ghost ball: posisi bola putih saat menyentuh bola target
+            float gx = objX - ux * (r * 2f);
+            float gy = objY - uy * (r * 2f);
+            pGhost.setColor(tc(Math.max(95, lineAlpha / 2)));
+            pGhost.setStrokeWidth(Math.max(2f, lineWidth * 0.75f));
+            canvas.drawCircle(gx, gy, r, pGhost);
+
+            // pusat bola bergerak di kotak meja yang dipersempit sebesar jari-jari.
+            // Ban yang sudah terlewati diabaikan, jadi garis pantul bebas keluar kotak putih.
+            float cL = minX + r, cR = maxX - r, cT = minY + r, cB = maxY - r;
+            if (cL > cR) { cL = (minX + maxX) / 2f; cR = cL; }
+            if (cT > cB) { cT = (minY + maxY) / 2f; cB = cT; }
+
+            float cx = objX, cy = objY, rdx = ux, rdy = uy;
+            for (int b = 0; b <= maxBanks; b++) {
+                float tx = Float.MAX_VALUE, ty = Float.MAX_VALUE;
+                if (rdx > 1e-5f) {
+                    float t = (cR - cx) / rdx;
+                    if (t > 0.5f) tx = t; else if (cx >= minX && cx <= maxX) tx = 0f;
+                } else if (rdx < -1e-5f) {
+                    float t = (cL - cx) / rdx;
+                    if (t > 0.5f) tx = t; else if (cx >= minX && cx <= maxX) tx = 0f;
+                }
+                if (rdy > 1e-5f) {
+                    float t = (cB - cy) / rdy;
+                    if (t > 0.5f) ty = t; else if (cy >= minY && cy <= maxY) ty = 0f;
+                } else if (rdy < -1e-5f) {
+                    float t = (cT - cy) / rdy;
+                    if (t > 0.5f) ty = t; else if (cy >= minY && cy <= maxY) ty = 0f;
+                }
+
+                float t = Math.min(tx, ty);
+                boolean hit = t != Float.MAX_VALUE;
+                if (!hit) t = 4000f;
+
+                float hx = cx + rdx * t;
+                float hy = cy + rdy * t;
+                if (showBounceLines) {
+                    drawAimSegment(canvas, cx, cy, hx, hy);
+                }
+                if (!hit || b == maxBanks) break;
+
+                boolean hitX = tx <= ty + 0.01f;
+                boolean hitY = ty <= tx + 0.01f;
+
+                if (!showBounceLines && showBounceMarks) {
+                    float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
+                    float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
+                    pMarker.setStyle(Paint.Style.STROKE);
+                    pMarker.setStrokeWidth(2f);
+                    pMarker.setColor(tc(Math.max(90, lineAlpha / 2)));
+                    canvas.drawCircle(hx, hy, r, pMarker);
+                    pMarker.setStyle(Paint.Style.FILL);
+                    pMarker.setColor(tc(lineAlpha));
+                    canvas.drawCircle(cpx, cpy, Math.max(4f, lineWidth * 1.1f), pMarker);
+                }
+
+                if (hitX) rdx = -rdx;
+                if (hitY) rdy = -rdy;
+                cx = hx;
+                cy = hy;
+            }
+        }
+
+        pMarker.setStyle(Paint.Style.STROKE);
+        pMarker.setStrokeWidth(3.5f);
+        pMarker.setColor(Color.argb(lineAlpha, 255, 255, 255));
+        canvas.drawCircle(cueX, cueY, r, pMarker);
+
+        pMarker.setColor(Color.argb(lineAlpha, 255, 70, 70));
+        canvas.drawCircle(objX, objY, r, pMarker);
+
+        if (useHandle) {
+            drawH(canvas, cueX, cueY, Color.WHITE);
+            drawH(canvas, objX, objY, Color.rgb(255, 70, 70));
+        }
+    }
+
+    private void drawH(Canvas c, float bx, float by, int col) {
+        float hx = bx + hOffX;
+        float hy = by + hOffY;
+        float dist = (float) Math.sqrt(hOffX * hOffX + hOffY * hOffY);
+        if (dist < 1f) return;
+        float ux = hOffX / dist, uy = hOffY / dist;
+        int rr = Color.red(col), gg = Color.green(col), bb = Color.blue(col);
+        pHandleBorder.setColor(Color.argb(230, rr, gg, bb));
+        pHandleBorder.setStrokeWidth(3f);
+        pHandleFill.setColor(Color.argb(70, rr, gg, bb));
+        if (dist > ballRadius + 22f) {
+            c.drawLine(bx + ux * ballRadius, by + uy * ballRadius, hx - ux * 22f, hy - uy * 22f, pHandleBorder);
+        }
+        c.drawCircle(hx, hy, 22f, pHandleFill);
+        c.drawCircle(hx, hy, 22f, pHandleBorder);
+    }
+
+    public void clampToViewport(int vw, int vh) {
+        if (vw <= 0 || vh <= 0) return;
+        float pad = 24f;
+        float maxW = Math.max(120f, vw - pad * 2f);
+        float maxH = Math.max(120f, vh - pad * 2f);
+
+        float curW = Math.abs(tRight - tLeft);
+        float curH = Math.abs(tBottom - tTop);
+
+        if (curW > maxW || curH > maxH) {
+            float scale = Math.min(maxW / Math.max(1f, curW), maxH / Math.max(1f, curH));
             float cx = (tLeft + tRight) * 0.5f;
-            tLeft = cx - minW * 0.5f;
-            tRight = cx + minW * 0.5f;
-        }
-        if (tBottom - tTop < minH) {
             float cy = (tTop + tBottom) * 0.5f;
-            tTop = cy - minH * 0.5f;
-            tBottom = cy + minH * 0.5f;
+            float nw = curW * scale * 0.5f;
+            float nh = curH * scale * 0.5f;
+            tLeft = cx - nw;
+            tRight = cx + nw;
+            tTop = cy - nh;
+            tBottom = cy + nh;
         }
 
-        if (tLeft < 8f) {
-            tRight += (8f - tLeft);
-            tLeft = 8f;
-        }
-        if (tRight > w - 8f) {
-            tLeft -= (tRight - (w - 8f));
-            tRight = w - 8f;
-        }
-        if (tTop < 8f) {
-            tBottom += (8f - tTop);
-            tTop = 8f;
-        }
-        if (tBottom > h - 8f) {
-            tTop -= (tBottom - (h - 8f));
-            tBottom = h - 8f;
-        }
+        float dx = 0f, dy = 0f;
+        float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
+        float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
+        if (mnX < pad) dx = pad - mnX;
+        else if (mxX > vw - pad) dx = (vw - pad) - mxX;
+        if (mnY < pad) dy = pad - mnY;
+        else if (mxY > vh - pad) dy = (vh - pad) - mxY;
 
-        // Lingkaran pantul boleh keluar dari kotak putih, cukup dijaga tetap di dalam layar
-        bankCueX = Math.max(12f, Math.min(w - 12f, bankCueX));
-        bankCueY = Math.max(12f, Math.min(h - 12f, bankCueY));
-    }
+        tLeft += dx; tRight += dx;
+        tTop += dy; tBottom += dy;
 
-    private void clampBallsToTableBox() {
-        float pad = 4f;
-        float l = Math.min(tLeft, tRight) + pad;
-        float r = Math.max(tLeft, tRight) - pad;
-        float t = Math.min(tTop, tBottom) + pad;
-        float b = Math.max(tTop, tBottom) - pad;
-
-        if (r > l) {
-            cueX = Math.max(l, Math.min(r, cueX));
-            objX = Math.max(l, Math.min(r, objX));
-        }
-        if (b > t) {
-            cueY = Math.max(t, Math.min(b, cueY));
-            objY = Math.max(t, Math.min(b, objY));
-        }
+        cueX = Math.max(pad, Math.min(vw - pad, cueX));
+        cueY = Math.max(pad, Math.min(vh - pad, cueY));
+        objX = Math.max(pad, Math.min(vw - pad, objX));
+        objY = Math.max(pad, Math.min(vh - pad, objY));
+        invalidate();
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w > 0 && h > 0) {
-            if (oldw == 0 && oldh == 0) {
-                loadMapping();
-            } else {
-                clampAllToViewport(w, h);
-                clampBallsToTableBox();
-            }
-        }
-    }
-
-    public int findHandleAt(float x, float y) {
-        if (isHidden) return HANDLE_NONE;
-
-        // Lingkaran pantul selalu boleh digeser (bebas keluar kotak putih) selama showBankRay aktif
-        if (showBankRay && hasBankCircle && Math.hypot(x - bankCueX, y - bankCueY) <= 44f) {
-            return HANDLE_BANK_CUE;
-        }
-
-        if (isTableLocked) return HANDLE_NONE;
-
-        if (showBallMapping) {
-            if (Math.hypot(x - cueX, y - cueY) <= 42f) return HANDLE_CUE;
-            if (Math.hypot(x - objX, y - objY) <= 42f) return HANDLE_OBJ;
-        }
-
-        if (showTableMapping) {
-            float hitR = 46f;
-            if (Math.hypot(x - tLeft, y - tTop) <= hitR) return HANDLE_TABLE_TL;
-            if (Math.hypot(x - tRight, y - tTop) <= hitR) return HANDLE_TABLE_TR;
-            if (Math.hypot(x - tRight, y - tBottom) <= hitR) return HANDLE_TABLE_BR;
-            if (Math.hypot(x - tLeft, y - tBottom) <= hitR) return HANDLE_TABLE_BL;
-
-            if (x >= tLeft && x <= tRight && y >= tTop && y <= tBottom) {
-                return HANDLE_TABLE_MOVE;
-            }
-        }
-
-        return HANDLE_NONE;
-    }
-
-    public boolean beginDragHandle(int handle, float x, float y) {
-        if (handle == HANDLE_NONE) return false;
-        activeHandle = handle;
-        dragCommitted = false;
-        dragStartX = x;
-        dragStartY = y;
-        lastTouchX = x;
-        lastTouchY = y;
-        moveStartLeft = tLeft;
-        moveStartTop = tTop;
-        moveStartRight = tRight;
-        moveStartBottom = tBottom;
-        moveStartCueX = cueX;
-        moveStartCueY = cueY;
-        moveStartObjX = objX;
-        moveStartObjY = objY;
-        if (handle == HANDLE_BANK_CUE) {
-            hasBankCircle = true;
-        }
-        return true;
-    }
-
-    public void moveActiveHandle(float x, float y) {
-        if (activeHandle == HANDLE_NONE) return;
-
-        if (!dragCommitted) {
-            if (Math.hypot(x - dragStartX, y - dragStartY) < TOUCH_SLOP_PX) {
-                return;
-            }
-            dragCommitted = true;
-        }
-
-        float smoothX = lastTouchX + (x - lastTouchX) * SMOOTH_FACTOR;
-        float smoothY = lastTouchY + (y - lastTouchY) * SMOOTH_FACTOR;
-        lastTouchX = smoothX;
-        lastTouchY = smoothY;
-
-        float dx = smoothX - dragStartX;
-        float dy = smoothY - dragStartY;
-        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
-        float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-
-        switch (activeHandle) {
-            case HANDLE_TABLE_TL:
-                tLeft = Math.min(tRight - 140f, Math.max(8f, smoothX));
-                tTop = Math.min(tBottom - 90f, Math.max(8f, smoothY));
-                clampBallsToTableBox();
-                break;
-            case HANDLE_TABLE_TR:
-                tRight = Math.max(tLeft + 140f, Math.min(w - 8f, smoothX));
-                tTop = Math.min(tBottom - 90f, Math.max(8f, smoothY));
-                clampBallsToTableBox();
-                break;
-            case HANDLE_TABLE_BR:
-                tRight = Math.max(tLeft + 140f, Math.min(w - 8f, smoothX));
-                tBottom = Math.max(tTop + 90f, Math.min(h - 8f, smoothY));
-                clampBallsToTableBox();
-                break;
-            case HANDLE_TABLE_BL:
-                tLeft = Math.min(tRight - 140f, Math.max(8f, smoothX));
-                tBottom = Math.max(tTop + 90f, Math.min(h - 8f, smoothY));
-                clampBallsToTableBox();
-                break;
-            case HANDLE_TABLE_MOVE: {
-                float boxW = moveStartRight - moveStartLeft;
-                float boxH = moveStartBottom - moveStartTop;
-                float nl = Math.max(8f, Math.min(w - 8f - boxW, moveStartLeft + dx));
-                float nt = Math.max(8f, Math.min(h - 8f - boxH, moveStartTop + dy));
-                float actualDx = nl - moveStartLeft;
-                float actualDy = nt - moveStartTop;
-                tLeft = nl;
-                tTop = nt;
-                tRight = nl + boxW;
-                tBottom = nt + boxH;
-                cueX = moveStartCueX + actualDx;
-                cueY = moveStartCueY + actualDy;
-                objX = moveStartObjX + actualDx;
-                objY = moveStartObjY + actualDy;
-                clampBallsToTableBox();
-                break;
-            }
-            case HANDLE_CUE:
-                cueX = smoothX;
-                cueY = smoothY;
-                clampBallsToTableBox();
-                break;
-            case HANDLE_OBJ:
-                objX = smoothX;
-                objY = smoothY;
-                clampBallsToTableBox();
-                break;
-            case HANDLE_BANK_CUE:
-                // Sengaja bebas dari clampBallsToTableBox() agar boleh keluar kotak putih
-                hasBankCircle = true;
-                bankCueX = Math.max(12f, Math.min(w - 12f, smoothX));
-                bankCueY = Math.max(12f, Math.min(h - 12f, smoothY));
-                break;
-        }
-
-        clampAllToViewport(w, h);
-        invalidate();
-    }
-
-    public void endDragHandle() {
-        if (activeHandle != HANDLE_NONE) {
-            activeHandle = HANDLE_NONE;
-            dragCommitted = false;
-            saveMapping();
-            invalidate();
-        }
-    }
-
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (isHidden) return false;
-        float x = event.getX();
-        float y = event.getY();
-
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN: {
-                int h = findHandleAt(x, y);
-                if (h != HANDLE_NONE) {
-                    return beginDragHandle(h, x, y);
-                }
-                return false;
-            }
-            case MotionEvent.ACTION_MOVE:
-                if (activeHandle != HANDLE_NONE) {
-                    moveActiveHandle(x, y);
-                    return true;
-                }
-                return false;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (activeHandle != HANDLE_NONE) {
-                    endDragHandle();
-                    return true;
-                }
-                return false;
-        }
-        return false;
-    }
-
-    private void computeRayWithBounces(float sx, float sy, float dx, float dy, int bounces, List<Float> outPts) {
-        outPts.clear();
-        float len = (float) Math.hypot(dx, dy);
-        if (len < 1e-4f) return;
-
-        float vx = dx / len;
-        float vy = dy / len;
-        float cx = sx;
-        float cy = sy;
-
-        outPts.add(cx);
-        outPts.add(cy);
-
-        float l = Math.min(tLeft, tRight);
-        float r = Math.max(tLeft, tRight);
-        float t = Math.min(tTop, tBottom);
-        float b = Math.max(tTop, tBottom);
-
-        for (int step = 0; step <= bounces; step++) {
-            float tHit = Float.POSITIVE_INFINITY;
-            int hitAxis = 0; // 1 = horizontal (left/right), 2 = vertical (top/bottom)
-
-            if (vx > 1e-5f) {
-                float tx = (r - cx) / vx;
-                if (tx > 0.5f && tx < tHit) {
-                    tHit = tx;
-                    hitAxis = 1;
-                }
-            } else if (vx < -1e-5f) {
-                float tx = (l - cx) / vx;
-                if (tx > 0.5f && tx < tHit) {
-                    tHit = tx;
-                    hitAxis = 1;
-                }
-            }
-
-            if (vy > 1e-5f) {
-                float ty = (b - cy) / vy;
-                if (ty > 0.5f && ty < tHit) {
-                    tHit = ty;
-                    hitAxis = 2;
-                }
-            } else if (vy < -1e-5f) {
-                float ty = (t - cy) / vy;
-                if (ty > 0.5f && ty < tHit) {
-                    tHit = ty;
-                    hitAxis = 2;
-                }
-            }
-
-            if (!Float.isFinite(tHit) || tHit <= 0.5f) {
-                outPts.add(cx + vx * 1200f);
-                outPts.add(cy + vy * 1200f);
-                break;
-            }
-
-            cx = cx + vx * tHit;
-            cy = cy + vy * tHit;
-            outPts.add(cx);
-            outPts.add(cy);
-
-            if (step == bounces) break;
-
-            if (hitAxis == 1) {
-                vx = -vx;
-            } else if (hitAxis == 2) {
-                vy = -vy;
-            }
-        }
-    }
-
-    private void drawPolyline(Canvas canvas, Path path, List<Float> pts, Paint mainPaint, Paint glowPaint) {
-        if (pts.size() < 4) return;
-        path.reset();
-        path.moveTo(pts.get(0), pts.get(1));
-        for (int i = 2; i + 1 < pts.size(); i += 2) {
-            path.lineTo(pts.get(i), pts.get(i + 1));
-        }
-        if (glowAlpha > 0 && glowPaint != null) {
-            canvas.drawPath(path, glowPaint);
-        }
-        canvas.drawPath(path, mainPaint);
-    }
-
-    @Override
-    protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        if (isHidden) return;
-
-        RectF tableRect = new RectF(
-                Math.min(tLeft, tRight),
-                Math.min(tTop, tBottom),
-                Math.max(tLeft, tRight),
-                Math.max(tTop, tBottom)
-        );
-
-        if (stickerRenderer.isEnabled()) {
-            stickerRenderer.draw(canvas, tableRect);
-        }
-
-        if (showAimLine && showBallMapping) {
-            computeRayWithBounces(cueX, cueY, objX - cueX, objY - cueY, bounceCount, cuePts);
-            drawPolyline(canvas, cuePath, cuePts, aimPaint, aimGlowPaint);
-        }
-
-        if (showBallLine && showBallMapping) {
-            computeRayWithBounces(objX, objY, objX - cueX, objY - cueY, bounceCount, objPts);
-            drawPolyline(canvas, objPath, objPts, ballLinePaint, ballLineGlowPaint);
-        }
-
-        if (showBankRay && hasBankCircle) {
-            computeRayWithBounces(bankCueX, bankCueY, objX - bankCueX, objY - bankCueY, 1, bankPts);
-            drawPolyline(canvas, bankPath, bankPts, bankRayPaint, bounceGlowPaint);
-        }
-
-        if (!isTableLocked && showTableMapping) {
-            canvas.drawRect(tableRect, tableFillPaint);
-            canvas.drawRect(tableRect, tableBoxPaint);
-
-            float[][] corners = {
-                    {tableRect.left, tableRect.top},
-                    {tableRect.right, tableRect.top},
-                    {tableRect.right, tableRect.bottom},
-                    {tableRect.left, tableRect.bottom}
-            };
-            for (float[] c : corners) {
-                canvas.drawCircle(c[0], c[1], 13f, cornerHandlePaint);
-                canvas.drawCircle(c[0], c[1], 13f, cornerHandleStroke);
-            }
-        }
-
-        if (!isTableLocked && showBallMapping) {
-            canvas.drawCircle(cueX, cueY, 15f, cueHandlePaint);
-            canvas.drawCircle(cueX, cueY, 15f, handleRingPaint);
-
-            canvas.drawCircle(objX, objY, 15f, objHandlePaint);
-            canvas.drawCircle(objX, objY, 15f, handleRingPaint);
-        }
-
-        if (showBankRay && hasBankCircle) {
-            canvas.drawCircle(bankCueX, bankCueY, 15f, bankHandlePaint);
-            canvas.drawCircle(bankCueX, bankCueY, 15f, handleRingPaint);
+            clampToViewport(w, h);
         }
     }
 }
