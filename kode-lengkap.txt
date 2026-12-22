@@ -1,0 +1,1779 @@
+=== STRUKTUR FOLDER ===
+.github
+.github\workflows
+.github\workflows\build.yml
+.poolline-backup-20261219-153324
+.poolline-backup-20261219-153324\LineHelperRenderer.java
+.poolline-backup-20261219-153324\LineOverlayView.java
+.poolline-backup-20261219-153324\MainActivity.java
+.poolline-backup-20261219-153324\OverlayService.java
+app
+app\src
+app\src\main
+app\src\main\java
+app\src\main\java\com
+app\src\main\java\com\leo
+app\src\main\java\com\leo\poolline
+app\src\main\java\com\leo\poolline\LineHelperRenderer.java
+app\src\main\java\com\leo\poolline\LineOverlayView.java
+app\src\main\java\com\leo\poolline\MainActivity.java
+app\src\main\java\com\leo\poolline\OverlayService.java
+app\src\main\java\com\leo\poolline\StickerRenderer.java
+app\src\main\res
+app\src\main\res\mipmap-hdpi
+app\src\main\res\mipmap-hdpi\ic_launcher.png
+app\src\main\res\mipmap-hdpi\ic_launcher_round.png
+app\src\main\res\mipmap-mdpi
+app\src\main\res\mipmap-mdpi\ic_launcher.png
+app\src\main\res\mipmap-mdpi\ic_launcher_round.png
+app\src\main\res\mipmap-xhdpi
+app\src\main\res\mipmap-xhdpi\ic_launcher.png
+app\src\main\res\mipmap-xhdpi\ic_launcher_round.png
+app\src\main\res\mipmap-xxhdpi
+app\src\main\res\mipmap-xxhdpi\ic_launcher.png
+app\src\main\res\mipmap-xxhdpi\ic_launcher_round.png
+app\src\main\res\mipmap-xxxhdpi
+app\src\main\res\mipmap-xxxhdpi\ic_launcher.png
+app\src\main\res\mipmap-xxxhdpi\ic_launcher_round.png
+app\src\main\res\values
+app\src\main\res\values\strings.xml
+app\src\main\AndroidManifest.xml
+app\build.gradle
+build.gradle
+gradle.properties
+settings.gradle
+
+=== FILE: .github\workflows\build.yml ===
+name: Build APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoolLineOverlay-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+=== FILE: app\build.gradle ===
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.leo.poolline'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.leo.poolline"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+configurations.all {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}
+
+=== FILE: app\src\main\AndroidManifest.xml ===
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <application android:roundIcon="@mipmap/ic_launcher_round" android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".OverlayService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Screen overlay drawing guide" />
+        </service>
+    </application>
+</manifest>
+
+=== FILE: app\src\main\java\com\leo\poolline\LineHelperRenderer.java ===
+package com.leo.poolline;
+
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+
+public class LineHelperRenderer {
+
+    public static final int COLOR_MERAH = 0;
+    public static final int COLOR_BIRU = 1;
+
+    private final Paint merahPaint;
+    private final Paint biruPaint;
+    private final Paint bingkaiPaint;
+
+    private boolean enabled = false;
+    private int colorMode = COLOR_MERAH;
+
+    public LineHelperRenderer() {
+        merahPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        merahPaint.setColor(Color.argb(140, 239, 68, 68));
+        merahPaint.setStrokeWidth(2.2f);
+        merahPaint.setStyle(Paint.Style.STROKE);
+
+        biruPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        biruPaint.setColor(Color.argb(140, 59, 130, 246));
+        biruPaint.setStrokeWidth(2.2f);
+        biruPaint.setStyle(Paint.Style.STROKE);
+
+        bingkaiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bingkaiPaint.setColor(Color.argb(115, 255, 255, 255));
+        bingkaiPaint.setStrokeWidth(2.0f);
+        bingkaiPaint.setStyle(Paint.Style.STROKE);
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setColorMode(int mode) {
+        this.colorMode = (mode == COLOR_BIRU) ? COLOR_BIRU : COLOR_MERAH;
+    }
+
+    public int getColorMode() {
+        return colorMode;
+    }
+
+    public void toggleColor() {
+        colorMode = (colorMode == COLOR_MERAH) ? COLOR_BIRU : COLOR_MERAH;
+    }
+
+    public String getColorLabel() {
+        return (colorMode == COLOR_MERAH) ? "Merah" : "Biru";
+    }
+
+    public void draw(Canvas canvas, RectF tableRect) {
+        if (!enabled || tableRect == null || tableRect.width() <= 0 || tableRect.height() <= 0) {
+            return;
+        }
+
+        float left = tableRect.left;
+        float right = tableRect.right;
+        float top = tableRect.top;
+        float bottom = tableRect.bottom;
+        float w = tableRect.width();
+        float h = tableRect.height();
+        float midY = top + h * 0.5f;
+
+        Paint mainPaint = (colorMode == COLOR_BIRU) ? biruPaint : merahPaint;
+        Paint accentPaint = (colorMode == COLOR_BIRU) ? merahPaint : biruPaint;
+
+        canvas.drawRect(tableRect, bingkaiPaint);
+
+        int longDivs = 8;
+        int shortDivs = 4;
+        float stepY = h / longDivs;
+        float stepX = w / shortDivs;
+        float tickLen = 18f;
+
+        for (int i = 1; i < longDivs; i++) {
+            float y = top + i * stepY;
+            canvas.drawLine(left, y, right, y, mainPaint);
+            canvas.drawLine(left - tickLen, y, left, y, accentPaint);
+            canvas.drawLine(right, y, right + tickLen, y, accentPaint);
+        }
+
+        for (int j = 1; j < shortDivs; j++) {
+            float x = left + j * stepX;
+            canvas.drawLine(x, top, x, bottom, mainPaint);
+            canvas.drawLine(x, top - tickLen, x, top, accentPaint);
+            canvas.drawLine(x, bottom, x, bottom + tickLen, accentPaint);
+        }
+
+        canvas.drawLine(left, top, right, bottom, mainPaint);
+        canvas.drawLine(right, top, left, bottom, mainPaint);
+
+        canvas.drawLine(left, top, right, midY, mainPaint);
+        canvas.drawLine(right, top, left, midY, mainPaint);
+        canvas.drawLine(left, bottom, right, midY, mainPaint);
+        canvas.drawLine(right, bottom, left, midY, mainPaint);
+
+        for (int i = 0; i <= longDivs; i++) {
+            float yStart = top + i * stepY;
+            if (i + 2 <= longDivs) {
+                float yEnd2 = top + (i + 2) * stepY;
+                canvas.drawLine(left, yStart, right, yEnd2, mainPaint);
+                canvas.drawLine(right, yStart, left, yEnd2, mainPaint);
+            }
+            if (i + 3 <= longDivs) {
+                float yEnd3 = top + (i + 3) * stepY;
+                canvas.drawLine(left, yStart, right, yEnd3, accentPaint);
+                canvas.drawLine(right, yStart, left, yEnd3, accentPaint);
+            }
+        }
+
+        for (int j = 1; j < shortDivs; j++) {
+            float xShort = left + j * stepX;
+            canvas.drawLine(xShort, top, left, top + 2 * stepY, mainPaint);
+            canvas.drawLine(xShort, top, right, top + 2 * stepY, mainPaint);
+            canvas.drawLine(xShort, bottom, left, bottom - 2 * stepY, mainPaint);
+            canvas.drawLine(xShort, bottom, right, bottom - 2 * stepY, mainPaint);
+        }
+    }
+}
+
+
+=== FILE: app\src\main\java\com\leo\poolline\LineOverlayView.java ===
+package com.leo.poolline;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.view.View;
+
+public class LineOverlayView extends View {
+    private boolean isHidden = false;
+    private boolean showBounceLines = true;
+    private boolean showAimLines = true;
+    public boolean isShowAimLines() { return showAimLines; }
+    public void setShowAimLines(boolean show) { showAimLines = show; invalidate(); }
+    private final StickerRenderer stickerRenderer = new StickerRenderer();
+    private boolean isTableLocked = false;
+    private final android.graphics.RectF stickerBox = new android.graphics.RectF();
+
+    private float lineWidth = 4f, bandWidth = 14f, ballRadius = 26f, sensitivity = 1.0f;
+    private float pocketW = 80f, outlineW = 2f, hOffX = 70.7f, hOffY = 70.7f;
+    private int lineAlpha = 235, bandAlpha = 60, maxBanks = 2, hue = 150, sat = 100;
+    private int baseColor = Color.GREEN;
+    private boolean showPockets = true, useHandle = true, drawBand = true;
+    private boolean outlineOn = true, showBounceMarks = false;
+    private boolean clampBalls = true;
+    private boolean freeBankObj = false;
+    private int lastMoveId = -1;
+    private float smoothX = 0f, smoothY = 0f;
+    private static final float MOVE_SMOOTH = 0.75f;
+    private float tLeft = 220f, tTop = 260f, tRight = 1900f, tBottom = 920f;
+    private float cueX = 620f, cueY = 600f, objX = 1150f, objY = 520f;
+
+    private final float[] hsv = new float[3];
+    private final float[] tAx = new float[6];
+    private final float[] tAy = new float[6];
+    private final float[] tBx = new float[6];
+    private final float[] tBy = new float[6];
+    private float cT0, cT1;
+
+    private final Paint pTable = new Paint(1);
+    private final Paint pBand = new Paint(1);
+    private final Paint pLine = new Paint(1);
+    private final Paint pPocket = new Paint(1);
+    private final Paint pGhost = new Paint(1);
+    private final Paint pMarker = new Paint(1);
+    private final Paint pOutline = new Paint(1);
+    private final Paint pHandleFill = new Paint(1);
+    private final Paint pHandleBorder = new Paint(1);
+    private final SharedPreferences prefs;
+
+    public LineOverlayView(Context context) {
+        super(context);
+        prefs = context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        pTable.setStyle(Paint.Style.STROKE);
+        pBand.setStyle(Paint.Style.STROKE);
+        pBand.setStrokeCap(Paint.Cap.ROUND);
+        pLine.setStyle(Paint.Style.STROKE);
+        pLine.setStrokeCap(Paint.Cap.ROUND);
+        pPocket.setStyle(Paint.Style.STROKE);
+        pPocket.setStrokeCap(Paint.Cap.ROUND);
+        pOutline.setStyle(Paint.Style.STROKE);
+        pOutline.setStrokeCap(Paint.Cap.ROUND);
+        pGhost.setStyle(Paint.Style.STROKE);
+        pHandleFill.setStyle(Paint.Style.FILL);
+        pHandleBorder.setStyle(Paint.Style.STROKE);
+        loadPrefs();
+        loadMapping();
+    }
+
+    private void applyColor() {
+        hsv[0] = hue;
+        hsv[1] = sat / 100f;
+        hsv[2] = 1f;
+        baseColor = Color.HSVToColor(hsv);
+    }
+
+    public void loadPrefs() {
+        lineWidth = prefs.getInt("line_width", 4);
+        bandWidth = prefs.getInt("band_width", 14);
+        lineAlpha = prefs.getInt("line_alpha", 235);
+        bandAlpha = prefs.getInt("band_alpha", 60);
+        ballRadius = prefs.getInt("ball_radius", 26);
+        sensitivity = prefs.getInt("sensitivity", 10) / 10f;
+        maxBanks = prefs.getInt("max_banks", 2);
+        pocketW = prefs.getInt("pocket_w", 80);
+        showPockets = prefs.getBoolean("show_pockets", true);
+        useHandle = prefs.getBoolean("use_handle", true);
+        outlineOn = prefs.getBoolean("outline_on", true);
+        outlineW = prefs.getInt("outline_w", 2);
+        showBounceMarks = prefs.getBoolean("show_bounce_marks", false);
+        clampBalls = prefs.getBoolean("clamp_balls", true);
+        applyClamp();
+        float hd = prefs.getInt("handle_dist", 100);
+        hOffX = hd * 0.7071f;
+        hOffY = hd * 0.7071f;
+        hue = prefs.getInt("color_hue", 150);
+        sat = prefs.getInt("color_sat", 100);
+        stickerRenderer.configure(prefs.getInt("sticker_color", 0), prefs.getInt("sticker_width", 3), prefs.getInt("sticker_alpha", 160));
+        applyColor();
+    }
+
+    public void loadMapping() {
+        tLeft = prefs.getFloat("map_t_left", 220f);
+        tTop = prefs.getFloat("map_t_top", 260f);
+        tRight = prefs.getFloat("map_t_right", 1900f);
+        tBottom = prefs.getFloat("map_t_bottom", 920f);
+        cueX = prefs.getFloat("map_cue_x", 620f);
+        cueY = prefs.getFloat("map_cue_y", 600f);
+        objX = prefs.getFloat("map_obj_x", 1150f);
+        objY = prefs.getFloat("map_obj_y", 520f);
+        applyClamp();
+    }
+
+    public void saveMapping() {
+        applyClamp();
+        prefs.edit()
+                .putFloat("map_t_left", tLeft)
+                .putFloat("map_t_top", tTop)
+                .putFloat("map_t_right", tRight)
+                .putFloat("map_t_bottom", tBottom)
+                .putFloat("map_cue_x", cueX)
+                .putFloat("map_cue_y", cueY)
+                .putFloat("map_obj_x", objX)
+                .putFloat("map_obj_y", objY)
+                .putBoolean("table_locked", isTableLocked)
+                .commit();
+    }
+
+    public float getSens() { return sensitivity; }
+
+    public float px(int id) {
+        if (id == 1) return cueX + (useHandle ? hOffX : 0f);
+        if (id == 2) return objX + (useHandle ? hOffX : 0f);
+        return id == 3 ? tLeft : tRight;
+    }
+
+    public float py(int id) {
+        if (id == 1) return cueY + (useHandle ? hOffY : 0f);
+        if (id == 2) return objY + (useHandle ? hOffY : 0f);
+        return id == 3 ? tTop : tBottom;
+    }
+
+    public void moveTo(int id, float x, float y) {
+        if (lastMoveId != id) {
+            lastMoveId = id;
+            smoothX = x;
+            smoothY = y;
+        } else {
+            smoothX += (x - smoothX) * MOVE_SMOOTH;
+            smoothY += (y - smoothY) * MOVE_SMOOTH;
+        }
+
+        float sx = smoothX;
+        float sy = smoothY;
+        float ox = (id <= 2 && useHandle) ? hOffX : 0f;
+        float oy = (id <= 2 && useHandle) ? hOffY : 0f;
+
+        if (id == 1) {
+            cueX = sx - ox;
+            cueY = sy - oy;
+            applyClamp();
+        } else if (id == 2) {
+            freeBankObj = true;
+            objX = sx - ox;
+            objY = sy - oy;
+            if (getWidth() > 0 && getHeight() > 0) {
+                objX = Math.max(12f, Math.min(getWidth() - 12f, objX));
+                objY = Math.max(12f, Math.min(getHeight() - 12f, objY));
+            }
+        } else if (id == 3) {
+            tLeft = sx;
+            tTop = sy;
+            applyClamp();
+        } else {
+            tRight = sx;
+            tBottom = sy;
+            applyClamp();
+        }
+        invalidate();
+    }
+
+    private void applyClamp() {
+        if (!clampBalls) return;
+        float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
+        float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
+        cueX = Math.max(mnX, Math.min(mxX, cueX));
+        cueY = Math.max(mnY, Math.min(mxY, cueY));
+        if (!freeBankObj) {
+            objX = Math.max(mnX, Math.min(mxX, objX));
+            objY = Math.max(mnY, Math.min(mxY, objY));
+        }
+    }
+    public int getBaseColor() { return baseColor; }
+
+    public void cycleTheme() {
+        hue = (hue + 30) % 361;
+        prefs.edit().putInt("color_hue", hue).putBoolean("table_locked", isTableLocked)
+                .commit();
+        applyColor();
+        invalidate();
+    }
+
+    public void setHidden(boolean h) { isHidden = h; invalidate(); }
+    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
+    public boolean isBounceLinesEnabled() { return showBounceLines; }
+    public StickerRenderer getStickerRenderer() { return stickerRenderer; }
+    public void setTableLocked(boolean l) { isTableLocked = l; lastMoveId = -1; invalidate(); }
+
+    private int tc(int a) {
+        if (a < 0) a = 0;
+        if (a > 255) a = 255;
+        return Color.argb(a, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor));
+    }
+
+    private void drawOutlinedLine(Canvas c, float x1, float y1, float x2, float y2, Paint core, int coreAlpha, float factor) {
+        if (outlineOn && outlineW > 0f) {
+            pOutline.setStrokeWidth(core.getStrokeWidth() + outlineW * 2f * factor);
+            pOutline.setColor(Color.argb(Math.min(220, coreAlpha), 0, 0, 0));
+            c.drawLine(x1, y1, x2, y2, pOutline);
+        }
+        c.drawLine(x1, y1, x2, y2, core);
+    }
+
+    private void drawAimSegment(Canvas c, float x1, float y1, float x2, float y2) {
+        if (drawBand) c.drawLine(x1, y1, x2, y2, pBand);
+        drawOutlinedLine(c, x1, y1, x2, y2, pLine, lineAlpha, 1f);
+    }
+
+    private void setTips(int i, float ax, float ay, float bx, float by) {
+        tAx[i] = ax; tAy[i] = ay; tBx[i] = bx; tBy[i] = by;
+    }
+
+    private boolean clipTest(float p, float q) {
+        if (Math.abs(p) < 1e-6f) return q >= 0f;
+        float r = q / p;
+        if (p < 0f) {
+            if (r > cT1) return false;
+            if (r > cT0) cT0 = r;
+        } else {
+            if (r < cT0) return false;
+            if (r < cT1) cT1 = r;
+        }
+        return true;
+    }
+
+    // Tiap lubang = celah antara dua ujung bibir. Titik bidik dipilih di celah
+    // yang paling lega dari kedua ujung bibir. Garis dipotong di batas kotak putih.
+    private void drawPocketLines(Canvas c, float minX, float minY, float maxX, float maxY) {
+        float r = ballRadius;
+        float w = Math.min(pocketW, Math.min(maxX - minX, maxY - minY) / 3f);
+        float hs = Math.min(pocketW * 0.75f, (maxX - minX) / 4f);
+        float mx = (minX + maxX) * 0.5f;
+
+        setTips(0, minX + w, minY, minX, minY + w);
+        setTips(1, mx - hs, minY, mx + hs, minY);
+        setTips(2, maxX - w, minY, maxX, minY + w);
+        setTips(3, minX + w, maxY, minX, maxY - w);
+        setTips(4, mx - hs, maxY, mx + hs, maxY);
+        setTips(5, maxX - w, maxY, maxX, maxY - w);
+
+        int okA = Math.max(70, lineAlpha / 2);
+        int badA = Math.max(22, okA / 4);
+        pPocket.setColor(baseColor);
+        pPocket.setStrokeWidth(Math.max(1.5f, lineWidth * 0.55f));
+        float dotR = Math.max(3f, lineWidth);
+        float e = 0.5f;
+
+        for (int i = 0; i < 6; i++) {
+            float ax = tAx[i], ay = tAy[i], bx = tBx[i], by = tBy[i];
+            float jax = ax - objX, jay = ay - objY;
+            float jbx = bx - objX, jby = by - objY;
+            float bestScore = -1e9f, bestM = -1f, bestPx = 0f, bestPy = 0f;
+
+            for (int k = 0; k <= 10; k++) {
+                float s = k / 10f;
+                float px = ax + (bx - ax) * s;
+                float py = ay + (by - ay) * s;
+                float vx = px - objX, vy = py - objY;
+                float dd = (float) Math.sqrt(vx * vx + vy * vy);
+                if (dd < 1f) continue;
+                float d1 = Math.abs(vx * jay - vy * jax) / dd;
+                float d2 = Math.abs(vx * jby - vy * jbx) / dd;
+                float m = Math.min(d1, d2);
+                float score = m - Math.abs(s - 0.5f) * 2f;
+                if (score > bestScore) {
+                    bestScore = score; bestM = m; bestPx = px; bestPy = py;
+                }
+            }
+            if (bestM < 0f) continue;
+
+            boolean ok = bestM >= r;
+            int a = ok ? okA : badA;
+            pPocket.setAlpha(a);
+
+            float sdx = bestPx - objX, sdy = bestPy - objY;
+            cT0 = 0f;
+            cT1 = 1f;
+            if (clipTest(-sdx, objX - (minX - e)) && clipTest(sdx, (maxX + e) - objX)
+                    && clipTest(-sdy, objY - (minY - e)) && clipTest(sdy, (maxY + e) - objY)
+                    && cT1 > cT0) {
+                float x0 = objX + sdx * cT0, y0 = objY + sdy * cT0;
+                float x1 = objX + sdx * cT1, y1 = objY + sdy * cT1;
+                drawOutlinedLine(c, x0, y0, x1, y1, pPocket, a, 0.5f);
+                if (ok && cT1 > 0.98f) {
+                    float cpx = Math.max(minX + dotR, Math.min(maxX - dotR, bestPx));
+                    float cpy = Math.max(minY + dotR, Math.min(maxY - dotR, bestPy));
+                    pMarker.setStyle(Paint.Style.FILL);
+                    pMarker.setColor(tc(okA));
+                    c.drawCircle(cpx, cpy, dotR, pMarker);
+                }
+            }
+        }
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (isHidden) return;
+        applyClamp();
+
+        final float r = ballRadius;
+        final float minX = Math.min(tLeft, tRight);
+        final float maxX = Math.max(tLeft, tRight);
+        final float minY = Math.min(tTop, tBottom);
+        final float maxY = Math.max(tTop, tBottom);
+
+        stickerRenderer.syncWithPrimaryColor(baseColor);
+        stickerBox.set(minX, minY, maxX, maxY);
+        stickerRenderer.draw(canvas, stickerBox);
+        if (!showAimLines) return;
+
+
+
+        // kotak putih hanya tampil saat meja belum dikunci
+        if (!isTableLocked) {
+            pTable.setColor(Color.argb(Math.min(255, lineAlpha), 235, 240, 245));
+            pTable.setStrokeWidth(2.5f);
+            canvas.drawRect(minX, minY, maxX, maxY, pTable);
+            pMarker.setStyle(Paint.Style.FILL);
+            pMarker.setColor(Color.argb(210, 255, 255, 255));
+            canvas.drawCircle(tLeft, tTop, 16f, pMarker);
+            canvas.drawCircle(tRight, tBottom, 16f, pMarker);
+        }
+
+        drawBand = bandWidth >= 1f && bandAlpha > 0;
+        pBand.setColor(tc(bandAlpha));
+        pBand.setStrokeWidth(Math.max(1f, bandWidth));
+        pLine.setColor(tc(lineAlpha));
+        pLine.setStrokeWidth(Math.max(1f, lineWidth));
+        if (showPockets && showAimLines) drawPocketLines(canvas, minX, minY, maxX, maxY);
+
+        float dx = objX - cueX;
+        float dy = objY - cueY;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len > 1f) {
+            float ux = dx / len;
+            float uy = dy / len;
+
+            drawAimSegment(canvas, cueX, cueY, objX, objY);
+
+            // ghost ball: posisi bola putih saat menyentuh bola target
+            float gx = objX - ux * (r * 2f);
+            float gy = objY - uy * (r * 2f);
+            pGhost.setColor(tc(Math.max(95, lineAlpha / 2)));
+            pGhost.setStrokeWidth(Math.max(2f, lineWidth * 0.75f));
+            canvas.drawCircle(gx, gy, r, pGhost);
+
+            // pusat bola bergerak di kotak meja yang dipersempit sebesar jari-jari.
+            // Ban yang sudah terlewati diabaikan, jadi garis pantul bebas keluar kotak putih.
+            float cL = minX + r, cR = maxX - r, cT = minY + r, cB = maxY - r;
+            if (cL > cR) { cL = (minX + maxX) / 2f; cR = cL; }
+            if (cT > cB) { cT = (minY + maxY) / 2f; cB = cT; }
+
+            float cx = objX, cy = objY, rdx = ux, rdy = uy;
+            for (int b = 0; b <= maxBanks; b++) {
+                float tx = Float.MAX_VALUE, ty = Float.MAX_VALUE;
+                if (rdx > 1e-5f) {
+                    float t = (cR - cx) / rdx;
+                    if (t > 0.5f) tx = t; else if (cx >= minX && cx <= maxX) tx = 0f;
+                } else if (rdx < -1e-5f) {
+                    float t = (cL - cx) / rdx;
+                    if (t > 0.5f) tx = t; else if (cx >= minX && cx <= maxX) tx = 0f;
+                }
+                if (rdy > 1e-5f) {
+                    float t = (cB - cy) / rdy;
+                    if (t > 0.5f) ty = t; else if (cy >= minY && cy <= maxY) ty = 0f;
+                } else if (rdy < -1e-5f) {
+                    float t = (cT - cy) / rdy;
+                    if (t > 0.5f) ty = t; else if (cy >= minY && cy <= maxY) ty = 0f;
+                }
+
+                float t = Math.min(tx, ty);
+                boolean hit = t != Float.MAX_VALUE;
+                if (!hit) t = 4000f;
+
+                float hx = cx + rdx * t;
+                float hy = cy + rdy * t;
+                if (showBounceLines) {
+                    drawAimSegment(canvas, cx, cy, hx, hy);
+                }
+                if (!hit || b == maxBanks) break;
+
+                boolean hitX = tx <= ty + 0.01f;
+                boolean hitY = ty <= tx + 0.01f;
+
+                if (!showBounceLines && showBounceMarks) {
+                    float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
+                    float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
+                    pMarker.setStyle(Paint.Style.STROKE);
+                    pMarker.setStrokeWidth(2f);
+                    pMarker.setColor(tc(Math.max(90, lineAlpha / 2)));
+                    canvas.drawCircle(hx, hy, r, pMarker);
+                    pMarker.setStyle(Paint.Style.FILL);
+                    pMarker.setColor(tc(lineAlpha));
+                    canvas.drawCircle(cpx, cpy, Math.max(4f, lineWidth * 1.1f), pMarker);
+                }
+
+                if (hitX) rdx = -rdx;
+                if (hitY) rdy = -rdy;
+                cx = hx;
+                cy = hy;
+            }
+        }
+
+        pMarker.setStyle(Paint.Style.STROKE);
+        pMarker.setStrokeWidth(3.5f);
+        pMarker.setColor(Color.argb(lineAlpha, 255, 255, 255));
+        canvas.drawCircle(cueX, cueY, r, pMarker);
+
+        pMarker.setColor(Color.argb(lineAlpha, 255, 70, 70));
+        canvas.drawCircle(objX, objY, r, pMarker);
+
+        if (useHandle) {
+            drawH(canvas, cueX, cueY, Color.WHITE);
+            drawH(canvas, objX, objY, Color.rgb(255, 70, 70));
+        }
+    }
+
+    private void drawH(Canvas c, float bx, float by, int col) {
+        float hx = bx + hOffX;
+        float hy = by + hOffY;
+        float dist = (float) Math.sqrt(hOffX * hOffX + hOffY * hOffY);
+        if (dist < 1f) return;
+        float ux = hOffX / dist, uy = hOffY / dist;
+        int rr = Color.red(col), gg = Color.green(col), bb = Color.blue(col);
+        pHandleBorder.setColor(Color.argb(230, rr, gg, bb));
+        pHandleBorder.setStrokeWidth(3f);
+        pHandleFill.setColor(Color.argb(70, rr, gg, bb));
+        if (dist > ballRadius + 22f) {
+            c.drawLine(bx + ux * ballRadius, by + uy * ballRadius, hx - ux * 22f, hy - uy * 22f, pHandleBorder);
+        }
+        c.drawCircle(hx, hy, 22f, pHandleFill);
+        c.drawCircle(hx, hy, 22f, pHandleBorder);
+    }
+
+    public void clampToViewport(int vw, int vh) {
+        if (vw <= 0 || vh <= 0) return;
+        float pad = 24f;
+        float maxW = Math.max(120f, vw - pad * 2f);
+        float maxH = Math.max(120f, vh - pad * 2f);
+
+        float curW = Math.abs(tRight - tLeft);
+        float curH = Math.abs(tBottom - tTop);
+
+        if (curW > maxW || curH > maxH) {
+            float scale = Math.min(maxW / Math.max(1f, curW), maxH / Math.max(1f, curH));
+            float cx = (tLeft + tRight) * 0.5f;
+            float cy = (tTop + tBottom) * 0.5f;
+            float nw = curW * scale * 0.5f;
+            float nh = curH * scale * 0.5f;
+            tLeft = cx - nw;
+            tRight = cx + nw;
+            tTop = cy - nh;
+            tBottom = cy + nh;
+        }
+
+        float dx = 0f, dy = 0f;
+        float mnX = Math.min(tLeft, tRight), mxX = Math.max(tLeft, tRight);
+        float mnY = Math.min(tTop, tBottom), mxY = Math.max(tTop, tBottom);
+        if (mnX < pad) dx = pad - mnX;
+        else if (mxX > vw - pad) dx = (vw - pad) - mxX;
+        if (mnY < pad) dy = pad - mnY;
+        else if (mxY > vh - pad) dy = (vh - pad) - mxY;
+
+        tLeft += dx; tRight += dx;
+        tTop += dy; tBottom += dy;
+
+        cueX = Math.max(pad, Math.min(vw - pad, cueX));
+        cueY = Math.max(pad, Math.min(vh - pad, cueY));
+        objX = Math.max(pad, Math.min(vw - pad, objX));
+        objY = Math.max(pad, Math.min(vh - pad, objY));
+        invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w > 0 && h > 0) {
+            clampToViewport(w, h);
+        }
+    }
+}
+
+
+=== FILE: app\src\main\java\com\leo\poolline\MainActivity.java ===
+package com.leo.poolline;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+import androidx.appcompat.app.AppCompatActivity;
+
+public class MainActivity extends AppCompatActivity {
+    public static final String PREFS = "pool_prefs";
+    public static final String ACTION_RELOAD = "com.leo.poolline.RELOAD";
+
+    private SharedPreferences prefs;
+    private TextView colorPreview;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(18, 22, 28));
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(20), dp(24), dp(20), dp(24));
+
+        TextView title = new TextView(this);
+        title.setText("Pool Line Overlay");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(26f);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setPadding(0, 0, 0, dp(20));
+        layout.addView(title);
+
+        Button btnStart = new Button(this);
+        btnStart.setText("NYALAKAN GARIS OVERLAY");
+        btnStart.setBackgroundColor(Color.rgb(0, 180, 100));
+        btnStart.setTextColor(Color.WHITE);
+        btnStart.setOnClickListener(v -> {
+            if (!Settings.canDrawOverlays(this)) {
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+                Toast.makeText(this, "Aktifkan izin dulu, lalu klik lagi", Toast.LENGTH_LONG).show();
+            } else {
+                Intent si = new Intent(this, OverlayService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(si);
+                else startService(si);
+                moveTaskToBack(true);
+            }
+        });
+        layout.addView(btnStart);
+
+        Button btnStop = new Button(this);
+        btnStop.setText("MATIKAN GARIS OVERLAY");
+        btnStop.setBackgroundColor(Color.rgb(180, 50, 50));
+        btnStop.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams lpStop = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpStop.setMargins(0, 16, 0, 16);
+        btnStop.setLayoutParams(lpStop);
+        btnStop.setOnClickListener(v -> stopService(new Intent(this, OverlayService.class)));
+        layout.addView(btnStop);
+
+        addSection(layout, "GARIS");
+        addSlider(layout, "Ketebalan Garis Dalam", "line_width", 1, 15, 4, " px", null);
+        addSlider(layout, "Transparansi Garis Dalam", "line_alpha", 30, 255, 235, "", null);
+        addSlider(layout, "Ketebalan Garis Luar (Glow)", "band_width", 0, 40, 14, " px", null);
+        addSlider(layout, "Transparansi Garis Luar", "band_alpha", 0, 200, 60, "", null);
+        addSwitch(layout, "Outline Garis (Biar Jelas)", "outline_on", true);
+        addSlider(layout, "Ketebalan Outline", "outline_w", 1, 8, 2, " px", null);
+
+        addSection(layout, "WARNA GARIS");
+        addSlider(layout, "Warna (Hue)", "color_hue", 0, 360, 150, "", this::refreshPreview);
+        addSlider(layout, "Kepekatan Warna", "color_sat", 0, 100, 100, " %", this::refreshPreview);
+
+        colorPreview = new TextView(this);
+        colorPreview.setText("CONTOH WARNA GARIS");
+        colorPreview.setTextColor(Color.BLACK);
+        colorPreview.setGravity(Gravity.CENTER);
+        colorPreview.setPadding(0, 28, 0, 28);
+        LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpC.setMargins(0, 20, 0, 8);
+        colorPreview.setLayoutParams(lpC);
+        layout.addView(colorPreview);
+        refreshPreview();
+
+        addSection(layout, "BOLA & LUBANG");
+        addSlider(layout, "Ukuran Lingkaran Bola", "ball_radius", 12, 65, 26, " px", null);
+        addSlider(layout, "Lebar Mulut Lubang", "pocket_w", 30, 200, 80, " px", null);
+        addSlider(layout, "Sensitivitas Geser (x0.1)", "sensitivity", 3, 20, 10, "", null);
+        addSlider(layout, "Jumlah Pantulan (Banks)", "max_banks", 0, 4, 2, " rail", null);
+
+        addSection(layout, "TAMPILAN");
+        addSwitch(layout, "Tampilkan Garis 6 Lubang", "show_pockets", true);
+        addSwitch(layout, "Bulatan Penggeser (Anti Ketutup Jempol)", "use_handle", true);
+        addSlider(layout, "Jarak Bulatan Penggeser", "handle_dist", 50, 160, 100, " px", null);
+        addSwitch(layout, "Tanda Titik Pantul", "show_bounce_marks", false);
+        addSwitch(layout, "Batasi Bola di Dalam Kotak Putih", "clamp_balls", true);
+
+        addSection(layout, "STICKER (PLASTIK BANTU)");
+        addChoice(layout, "Warna Sticker", "sticker_color", new String[]{"Ikut warna garis utama", "Merah + Biru (seperti plastik)", "Biru", "Merah", "Hitam", "Putih", "Warna-warni (beda tiap arah)"}, 0);
+        addSlider(layout, "Ketebalan Sticker (x0.5 px)", "sticker_width", 1, 10, 3, "", null);
+        addSlider(layout, "Transparansi Sticker", "sticker_alpha", 20, 255, 160, "", null);
+        TextView stkHint = new TextView(this);
+        stkHint.setText("Tap tombol STK di menu overlay untuk ganti jumlah garis (STK1 sampai STK4 (1 pantul) dan STK5 (garis bola masuk)).");
+        stkHint.setTextColor(Color.GRAY);
+        stkHint.setPadding(0, dp(8), 0, 0);
+        layout.addView(stkHint);
+
+        scroll.addView(layout);
+        setContentView(scroll);
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void refreshPreview() {
+        if (colorPreview == null) return;
+        float[] hsv = new float[]{prefs.getInt("color_hue", 150), prefs.getInt("color_sat", 100) / 100f, 1f};
+        colorPreview.setBackgroundColor(Color.HSVToColor(hsv));
+    }
+
+    private void addSection(LinearLayout p, String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(Color.rgb(0, 220, 140));
+        tv.setTextSize(13f);
+        tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tv.setPadding(0, dp(24), 0, 0);
+        p.addView(tv);
+    }
+
+    private void addSlider(LinearLayout p, String label, String key, int min, int max, int def, String unit, Runnable after) {
+        int val = prefs.getInt(key, def);
+        TextView tv = new TextView(this);
+        tv.setText(label + ": " + val + unit);
+        tv.setTextColor(Color.LTGRAY);
+        tv.setPadding(0, dp(14), 0, dp(4));
+        p.addView(tv);
+
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(max - min);
+        sb.setProgress(Math.max(0, Math.min(max - min, val - min)));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int v = progress + min;
+                tv.setText(label + ": " + v + unit);
+                prefs.edit().putInt(key, v).apply();
+                if (after != null) after.run();
+                notifyOverlay();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        p.addView(sb);
+    }
+
+    private void addSwitch(LinearLayout p, String label, String key, boolean def) {
+        Switch sw = new Switch(this);
+        sw.setText(label);
+        sw.setTextColor(Color.WHITE);
+        sw.setChecked(prefs.getBoolean(key, def));
+        sw.setPadding(0, dp(12), 0, dp(12));
+        sw.setOnCheckedChangeListener((b, checked) -> {
+            prefs.edit().putBoolean(key, checked).apply();
+            notifyOverlay();
+        });
+        p.addView(sw);
+    }
+
+    private void addChoice(LinearLayout p, String label, String key, String[] names, int def) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(Color.rgb(40, 48, 60));
+        int cur = Math.max(0, Math.min(names.length - 1, prefs.getInt(key, def)));
+        b.setText(label + ": " + names[cur]);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(12), 0, dp(4));
+        b.setLayoutParams(lp);
+        b.setOnClickListener(view -> {
+            int now = Math.max(0, Math.min(names.length - 1, prefs.getInt(key, def)));
+            int next = (now + 1) % names.length;
+            prefs.edit().putInt(key, next).apply();
+            b.setText(label + ": " + names[next]);
+            notifyOverlay();
+        });
+        p.addView(b);
+    }
+
+    private void notifyOverlay() {
+        Intent i = new Intent(ACTION_RELOAD);
+        i.setPackage(getPackageName());
+        sendBroadcast(i);
+    }
+}
+
+=== FILE: app\src\main\java\com\leo\poolline\OverlayService.java ===
+package com.leo.poolline;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.IBinder;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+public class OverlayService extends Service {
+    private static final int ST_MENU = 0;
+    private static final int ST_COMPACT = 1;
+    private static final int ST_ALL_HIDDEN = 2;
+    private static final int HS = 150;
+    private static final float JITTER_DEADZONE = 1.5f;
+
+    private static final String ICON_LOCK = "\uD83D\uDD12";
+    private static final String ICON_UNLOCK = "\uD83D\uDD13";
+    private static final String ICON_PALETTE = "\uD83C\uDFA8";
+    private static final String ICON_EYE = "\uD83D\uDC41";
+    private static final String ICON_MOVE = "\u2194";
+
+    private WindowManager wm;
+    private SharedPreferences prefs;
+    private LineOverlayView overlayView;
+
+    private FrameLayout menuRoot;
+    private LinearLayout controlBar;
+    private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnLinesToggle, btnAimToggle, bubble;
+    private GradientDrawable bubbleBg;
+    private WindowManager.LayoutParams menuParams;
+
+    private boolean isTableLocked = false;
+    private int state = ST_MENU;
+    private int slop;
+
+    private final View[] hv = new View[5];
+    private final WindowManager.LayoutParams[] hp = new WindowManager.LayoutParams[5];
+    private final float[] sx = new float[5], sy = new float[5];
+    private final float[] lastX = new float[5], lastY = new float[5];
+    private float downX, downY;
+
+    private final BroadcastReceiver reloadReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (overlayView != null) {
+                overlayView.loadPrefs();
+                overlayView.invalidate();
+                updateBubbleColor();
+                syncHandles();
+            }
+        }
+    };
+
+    private class DragTouch implements View.OnTouchListener {
+        private final Runnable onTap;
+        private float downRawX, downRawY;
+        private int startX, startY;
+        private boolean dragging;
+
+        DragTouch(Runnable onTap) { this.onTap = onTap; }
+
+        @Override
+        public boolean onTouch(View v, MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = ev.getRawX();
+                    downRawY = ev.getRawY();
+                    startX = menuParams.x;
+                    startY = menuParams.y;
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = ev.getRawX() - downRawX;
+                    float dy = ev.getRawY() - downRawY;
+                    if (!dragging && Math.abs(dx) < slop && Math.abs(dy) < slop) return true;
+                    dragging = true;
+                    menuParams.x = startX + (int) dx;
+                    menuParams.y = startY + (int) dy;
+                    clampPos();
+            if (overlayView != null && overlayView.getWidth() > 0 && overlayView.getHeight() > 0) { overlayView.clampToViewport(overlayView.getWidth(), overlayView.getHeight()); syncHandles(); }
+                    try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (dragging) savePos();
+                    else if (onTap != null) onTap.run();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) savePos();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        startMyForeground();
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        prefs = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        slop = (int) (ViewConfiguration.get(this).getScaledTouchSlop() * 1.5f);
+        isTableLocked = prefs.getBoolean("table_locked", false);
+
+        overlayView = new LineOverlayView(this);
+        overlayView.setTableLocked(isTableLocked);
+
+        WindowManager.LayoutParams lineParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT
+        );
+        lineParams.alpha = 0.8f;
+        wm.addView(overlayView, lineParams);
+
+        for (int i = 1; i <= 4; i++) addHandle(i);
+
+        controlBar = new LinearLayout(this);
+        controlBar.setOrientation(LinearLayout.HORIZONTAL);
+        controlBar.setBackgroundColor(Color.argb(190, 20, 24, 32));
+        controlBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        btnHide = makeBtn("H");
+        btnLock = makeBtn(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
+        btnTheme = makeBtn(ICON_PALETTE);
+        btnEye = makeBtn(ICON_EYE);
+
+        btnHide.setOnTouchListener(new DragTouch(() -> setState(ST_COMPACT)));
+        btnLock.setOnTouchListener(new DragTouch(() -> {
+            isTableLocked = !isTableLocked;
+            prefs.edit().putBoolean("table_locked", isTableLocked).apply();
+            btnLock.setText(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
+            overlayView.setTableLocked(isTableLocked);
+            if (overlayView != null) overlayView.saveMapping();
+            syncHandles();
+        }));
+        btnTheme.setOnTouchListener(new DragTouch(() -> { overlayView.cycleTheme(); updateBubbleColor(); }));
+        btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
+        controlBar.setOnTouchListener(new DragTouch(null));
+
+        controlBar.addView(btnHide);
+        controlBar.addView(btnLock);
+        controlBar.addView(btnTheme);
+        controlBar.addView(btnEye);
+
+        btnSticker = makeBtn("STK");
+        overlayView.getStickerRenderer().setLevel(prefs.getInt("sticker_level", 0));
+        updateStickerButton();
+        btnSticker.setOnTouchListener(new DragTouch(() -> {
+            StickerRenderer sr = overlayView.getStickerRenderer();
+            sr.cycleLevel();
+            prefs.edit().putInt("sticker_level", sr.getLevel()).apply();
+            updateStickerButton();
+            overlayView.invalidate();
+        }));
+        controlBar.addView(btnSticker);
+btnLinesToggle = makeBtn("LINE");
+        btnLinesToggle.setOnTouchListener(new DragTouch(() -> {
+            boolean next = !overlayView.isBounceLinesEnabled();
+            overlayView.setBounceLinesEnabled(next);
+            btnLinesToggle.setAlpha(next ? 1.0f : 0.45f);
+        }));
+        btnAimToggle = makeBtn("AIM");
+        btnAimToggle.setAlpha(1.0f);
+        btnAimToggle.setOnTouchListener(new DragTouch(() -> {
+            boolean next = !overlayView.isShowAimLines();
+            overlayView.setShowAimLines(next);
+            btnAimToggle.setAlpha(next ? 1.0f : 0.45f);
+        }));
+        controlBar.addView(btnAimToggle);
+
+        controlBar.addView(btnLinesToggle);
+bubbleBg = new GradientDrawable();
+        bubbleBg.setShape(GradientDrawable.OVAL);
+        bubbleBg.setStroke(dp(2), Color.argb(220, 255, 255, 255));
+
+        bubble = new TextView(this);
+        bubble.setText(ICON_MOVE);
+        bubble.setTextColor(Color.WHITE);
+        bubble.setTextSize(13f);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setBackground(bubbleBg);
+        bubble.setPadding(0, 0, 0, 0);
+        bubble.setLayoutParams(new FrameLayout.LayoutParams(dp(36), dp(36)));
+        bubble.setVisibility(View.GONE);
+        bubble.setOnTouchListener(new DragTouch(() -> setState(ST_MENU)));
+        updateBubbleColor();
+
+        menuRoot = new FrameLayout(this);
+        menuRoot.addView(controlBar);
+        menuRoot.addView(bubble);
+
+        menuParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+        );
+        menuParams.gravity = Gravity.TOP | Gravity.START;
+        menuParams.x = prefs.getInt("bar_x", 24);
+        menuParams.y = prefs.getInt("bar_y", 40);
+        wm.addView(menuRoot, menuParams);
+
+        setState(ST_MENU);
+
+        IntentFilter filter = new IntentFilter(MainActivity.ACTION_RELOAD);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(reloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(reloadReceiver, filter);
+        }
+    }
+
+    private void updateStickerButton() {
+        if (btnSticker == null || overlayView == null) return;
+        int lv = overlayView.getStickerRenderer().getLevel();
+        btnSticker.setText(lv > 0 ? "STK" + lv : "STK");
+        btnSticker.setAlpha(lv > 0 ? 1.0f : 0.45f);
+    }
+
+    private void updateBubbleColor() {
+        if (bubbleBg == null || overlayView == null) return;
+        int c = overlayView.getBaseColor();
+        bubbleBg.setColor(Color.argb(220, Color.red(c), Color.green(c), Color.blue(c)));
+    }
+    private void setState(int s) {
+        state = s;
+        boolean menu = (s == ST_MENU);
+        boolean hideLines = (s == ST_ALL_HIDDEN);
+        controlBar.setVisibility(menu ? View.VISIBLE : View.GONE);
+        bubble.setVisibility(menu ? View.GONE : View.VISIBLE);
+        bubble.setText(hideLines ? ICON_EYE : ICON_MOVE);
+        overlayView.setHidden(hideLines);
+        syncHandles();
+        menuRoot.post(() -> {
+            clampPos();
+            if (overlayView != null && overlayView.getWidth() > 0 && overlayView.getHeight() > 0) { overlayView.clampToViewport(overlayView.getWidth(), overlayView.getHeight()); syncHandles(); }
+            try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+        });
+    }
+
+    private void clampPos() {
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int w = menuRoot.getWidth();
+        int h = menuRoot.getHeight();
+        menuParams.x = Math.max(0, Math.min(menuParams.x, Math.max(0, sw - w)));
+        menuParams.y = Math.max(0, Math.min(menuParams.y, Math.max(0, sh - h)));
+    }
+
+    private void savePos() {
+        prefs.edit().putInt("bar_x", menuParams.x).putInt("bar_y", menuParams.y).apply();
+    }
+
+    private void addHandle(final int id) {
+        View v = new View(this);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                HS, HS,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+        );
+        p.gravity = Gravity.TOP | Gravity.START;
+        hv[id] = v;
+        hp[id] = p;
+
+        v.setOnTouchListener((view, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                downX = ev.getRawX();
+                downY = ev.getRawY();
+                lastX[id] = downX;
+                lastY[id] = downY;
+                sx[id] = overlayView.px(id);
+                sy[id] = overlayView.py(id);
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                float rx = ev.getRawX();
+                float ry = ev.getRawY();
+                if (Math.hypot(rx - lastX[id], ry - lastY[id]) < JITTER_DEADZONE) {
+                    return true;
+                }
+                lastX[id] = rx;
+                lastY[id] = ry;
+                float s = overlayView.getSens();
+                float nx = sx[id] + (rx - downX) * s;
+                float ny = sy[id] + (ry - downY) * s;
+                overlayView.moveTo(id, nx, ny);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                syncHandles();
+                overlayView.saveMapping();
+            }
+            return true;
+        });
+        wm.addView(v, p);
+    }
+
+    private void syncHandles() {
+        for (int id = 1; id <= 4; id++) {
+            if (hv[id] == null) continue;
+            boolean show = state != ST_ALL_HIDDEN && (id <= 2 || !isTableLocked);
+            hv[id].setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) {
+                hp[id].x = (int) (overlayView.px(id) - HS / 2f);
+                hp[id].y = (int) (overlayView.py(id) - HS / 2f);
+                try {
+                    wm.updateViewLayout(hv[id], hp[id]);
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView makeBtn(String label) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(15f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
+        return tv;
+    }
+
+    private void startMyForeground() {
+        String channelId = "overlay_channel";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    channelId, "Overlay Service", NotificationManager.IMPORTANCE_LOW
+            );
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(channel);
+        }
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, channelId) : new Notification.Builder(this);
+        Notification notification = builder
+                .setContentTitle("Pool Line Overlay Aktif")
+                .setContentText("H = lipat menu, geser tombol mana pun untuk memindahkan menu")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build();
+        startForeground(1, notification);
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        try { if (overlayView != null) overlayView.saveMapping(); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        try { if (overlayView != null) overlayView.saveMapping(); } catch (Exception ignored) {}
+        try { unregisterReceiver(reloadReceiver); } catch (Exception ignored) {}
+        for (View h : hv) if (h != null) try { wm.removeView(h); } catch (Exception ignored) {}
+        try { if (overlayView != null && wm != null) wm.removeView(overlayView); } catch (Exception ignored) {}
+        try { if (menuRoot != null && wm != null) wm.removeView(menuRoot); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}
+
+=== FILE: app\src\main\java\com\leo\poolline\StickerRenderer.java ===
+package com.leo.poolline;
+
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+
+import java.util.Arrays;
+
+/**
+ * StickerRenderer (STK1..STK5):
+ *   STK1..STK4 : 1 pantulan merata di semua sisi (atas, bawah, kiri, kanan),
+ *                bertahap makin banyak jalur pantulan agar mudah membayangkan
+ *                arah bola dari berbagai posisi.
+ *   STK5       : garis bola masuk penuh ke 6 lubang dari berbagai titik meja.
+ */
+public class StickerRenderer {
+
+    public static final int MAX_LEVEL = 5;
+
+    private static final float TABLE_U = 8f;
+    private static final float TABLE_V = 4f;
+    private static final float EPS = 0.00001f;
+
+    private static final int GROUPS = 6;
+    private static final int G_TICK = 5;
+
+    private static final int[] PALETTE_RAINBOW = {
+            0x00E5FF, // cyan
+            0xFFEA00, // kuning
+            0xFF4081, // magenta
+            0x00E676, // hijau
+            0x2979FF  // biru
+    };
+
+    private static final float[][] POCKETS = {
+            {0f, 0f}, {8f, 0f},
+            {0f, 4f}, {8f, 4f},
+            {4f, 0f}, {4f, 4f}
+    };
+
+    private final Paint[] paints = new Paint[GROUPS];
+    private final float[][] lines = new float[GROUPS][];
+    private final int[] lengths = new int[GROUPS];
+
+    private int level = 0;
+    private int rgb = 0x00FF99;
+    private int colorMode = 0;
+    private int baseAlpha = 160;
+    private float baseWidth = 1.5f;
+
+    private float left, top, width, height;
+    private float tickU, tickV;
+    private boolean landscape;
+    private int builtLevel = -1;
+    private float oldL, oldT, oldR, oldB;
+
+    public StickerRenderer() {
+        for (int i = 0; i < GROUPS; i++) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            paints[i] = p;
+            lines[i] = new float[512];
+        }
+        applyPaints();
+    }
+
+    public int getLevel() { return level; }
+
+    public void setLevel(int value) {
+        level = Math.max(0, Math.min(MAX_LEVEL, value));
+        builtLevel = -1;
+        applyPaints();
+    }
+
+    public void cycleLevel() {
+        setLevel((level + 1) % (MAX_LEVEL + 1));
+    }
+
+    public boolean isEnabled() { return level > 0; }
+
+    public void setEnabled(boolean enabled) {
+        setLevel(enabled ? Math.max(1, level) : 0);
+    }
+
+    public void syncWithPrimaryColor(int color) {
+        int value = color & 0x00FFFFFF;
+        if (value == rgb) return;
+        rgb = value;
+        applyPaints();
+    }
+
+    public void configure(int mode, int widthSteps, int alpha) {
+        colorMode = Math.max(0, Math.min(6, mode));
+        baseWidth = Math.max(1, Math.min(10, widthSteps)) * 0.5f;
+        baseAlpha = Math.max(20, Math.min(255, alpha));
+        applyPaints();
+    }
+
+    private void applyPaints() {
+        float densityFade = 1.0f;
+        if (level == 2) densityFade = 0.86f;
+        else if (level == 3) densityFade = 0.72f;
+        else if (level == 4) densityFade = 0.56f;
+        else if (level == 5) densityFade = 0.76f;
+
+        for (int i = 0; i < GROUPS; i++) {
+            int col;
+            if (i == G_TICK) {
+                col = (colorMode == 4) ? 0x000000 : ((colorMode == 5) ? 0xFFFFFF : ((colorMode == 0) ? rgb : 0xFFFFFF));
+            } else if (colorMode == 6) {
+                col = PALETTE_RAINBOW[i % PALETTE_RAINBOW.length];
+            } else if (colorMode == 1) {
+                col = (i % 2 == 0) ? 0xEF4444 : 0x3B82F6;
+            } else if (colorMode == 2) {
+                col = 0x3B82F6;
+            } else if (colorMode == 3) {
+                col = 0xEF4444;
+            } else if (colorMode == 4) {
+                col = 0x000000;
+            } else if (colorMode == 5) {
+                col = 0xFFFFFF;
+            } else {
+                col = rgb;
+            }
+
+            float aMul = (i == G_TICK) ? 1.0f : (0.95f - (i % 3) * 0.12f) * densityFade;
+            float wMul = (i == G_TICK) ? 1.30f : ((i % 2 == 0) ? 1.05f : 0.85f);
+
+            int alpha = Math.max(0, Math.min(255, Math.round(baseAlpha * aMul)));
+            paints[i].setColor(Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col)));
+            paints[i].setStrokeWidth(Math.max(0.8f, baseWidth * wMul));
+        }
+    }
+
+    private void add(int group, float u1, float v1, float u2, float v2) {
+        if (group < 0 || group >= GROUPS) return;
+        int n = lengths[group];
+        if (n + 4 > lines[group].length) {
+            lines[group] = Arrays.copyOf(lines[group], Math.max(lines[group].length * 2, n + 4));
+        }
+        float[] a = lines[group];
+        if (landscape) {
+            a[n]     = left + u1 / TABLE_U * width;
+            a[n + 1] = top + v1 / TABLE_V * height;
+            a[n + 2] = left + u2 / TABLE_U * width;
+            a[n + 3] = top + v2 / TABLE_V * height;
+        } else {
+            a[n]     = left + v1 / TABLE_V * width;
+            a[n + 1] = top + u1 / TABLE_U * height;
+            a[n + 2] = left + v2 / TABLE_V * width;
+            a[n + 3] = top + u2 / TABLE_U * height;
+        }
+        lengths[group] = n + 4;
+    }
+
+    // Menggambar 1 pantulan (garis datang ke titik rel + garis pantulan 1 sisi) dengan warna grup yang sama
+    private void addConnectedBounce(int group, float startU, float startV, float hitU, float hitV, float outDu, float outDv) {
+        add(group, startU, startV, hitU, hitV);
+
+        float t = Float.POSITIVE_INFINITY;
+        if (outDu > EPS) t = Math.min(t, (TABLE_U - hitU) / outDu);
+        else if (outDu < -EPS) t = Math.min(t, -hitU / outDu);
+
+        if (outDv > EPS) t = Math.min(t, (TABLE_V - hitV) / outDv);
+        else if (outDv < -EPS) t = Math.min(t, -hitV / outDv);
+
+        if (!Float.isFinite(t) || t <= EPS) return;
+
+        float endU = Math.max(0f, Math.min(TABLE_U, hitU + outDu * t));
+        float endV = Math.max(0f, Math.min(TABLE_V, hitV + outDv * t));
+        add(group, hitU, hitV, endU, endV);
+    }
+
+    private void addTicks(boolean half) {
+        float step = half ? 0.5f : 1.0f;
+        for (float u = step; u < TABLE_U - EPS; u += step) {
+            boolean main = !half || Math.abs(u - Math.round(u)) < EPS;
+            float f = main ? 1.0f : 0.5f;
+            add(G_TICK, u, 0f, u, tickV * f);
+            add(G_TICK, u, TABLE_V, u, TABLE_V - tickV * f);
+        }
+        for (float v = step; v < TABLE_V - EPS; v += step) {
+            boolean main = !half || Math.abs(v - Math.round(v)) < EPS;
+            float f = main ? 1.0f : 0.5f;
+            add(G_TICK, 0f, v, tickU * f, v);
+            add(G_TICK, TABLE_U, v, TABLE_U - tickU * f, v);
+        }
+    }
+
+    // Menambah kipas 1 pantulan yang setara di keempat sisi rel dari titik-titik pada grid langkah `step`
+    private void addBalancedOneBankPass(float step, int maxRaysPerSide, float spreadScale, int groupOffset) {
+        for (float u = step; u < TABLE_U - EPS; u += step) {
+            int gTop = (groupOffset + Math.round(u / step)) % 5;
+            int gBot = (groupOffset + Math.round(u / step) + 1) % 5;
+
+            for (int r = 1; r <= maxRaysPerSide; r++) {
+                float sx = r * spreadScale;
+                float startULeft = Math.max(0f, u - sx * 0.6f);
+                float startURight = Math.min(TABLE_U, u + sx * 0.6f);
+
+                // Rel atas (v = 0) -> pantul ke dalam (dy = +TABLE_V)
+                addConnectedBounce(gTop, startULeft, TABLE_V * 0.5f, u, 0f, -sx, TABLE_V);
+                addConnectedBounce(gTop, startURight, TABLE_V * 0.5f, u, 0f,  sx, TABLE_V);
+
+                // Rel bawah (v = TABLE_V) -> pantul ke dalam (dy = -TABLE_V)
+                addConnectedBounce(gBot, startULeft, TABLE_V * 0.5f, u, TABLE_V, -sx, -TABLE_V);
+                addConnectedBounce(gBot, startURight, TABLE_V * 0.5f, u, TABLE_V,  sx, -TABLE_V);
+            }
+        }
+
+        for (float v = step; v < TABLE_V - EPS; v += step) {
+            int gLeft = (groupOffset + Math.round(v / step) + 2) % 5;
+            int gRight = (groupOffset + Math.round(v / step) + 3) % 5;
+
+            for (int r = 1; r <= maxRaysPerSide; r++) {
+                float sy = r * spreadScale * 0.65f;
+                float startVTop = Math.max(0f, v - sy * 0.6f);
+                float startVBot = Math.min(TABLE_V, v + sy * 0.6f);
+
+                // Rel kiri (u = 0) -> pantul ke dalam (dx = +TABLE_U)
+                addConnectedBounce(gLeft, TABLE_U * 0.5f, startVTop, 0f, v, TABLE_U, -sy);
+                addConnectedBounce(gLeft, TABLE_U * 0.5f, startVBot, 0f, v, TABLE_U,  sy);
+
+                // Rel kanan (u = TABLE_U) -> pantul ke dalam (dx = -TABLE_U)
+                addConnectedBounce(gRight, TABLE_U * 0.5f, startVTop, TABLE_U, v, -TABLE_U, -sy);
+                addConnectedBounce(gRight, TABLE_U * 0.5f, startVBot, TABLE_U, v, -TABLE_U,  sy);
+            }
+        }
+    }
+
+    // STK1..STK4: setara 4 sisi, makin tinggi level makin kaya sudut & titik pantulan 1 sisi
+    private void buildOneBankProgressive(int lv) {
+        addTicks(lv >= 3);
+
+        // STK1: fondasi 1 pantulan yang setara di semua sisi (titik utama step 1.0)
+        addBalancedOneBankPass(1.0f, 2, 1.35f, 0);
+
+        // STK2: ditambah variasi sudut lebih lebar & titik tengah
+        if (lv >= 2) {
+            addBalancedOneBankPass(1.0f, 4, 1.85f, 1);
+        }
+
+        // STK3: ditambah titik setengah-diamond (step 0.5)
+        if (lv >= 3) {
+            addBalancedOneBankPass(0.5f, 2, 1.25f, 2);
+        }
+
+        // STK4: diperkaya lagi sudut 1 pantul pada titik setengah-diamond
+        if (lv >= 4) {
+            addBalancedOneBankPass(0.5f, 4, 1.75f, 3);
+        }
+    }
+
+    // STK5: garis bola masuk penuh ke 6 lubang dari berbagai titik meja (tidak ada area kosong)
+    private void buildPocketEntryFull() {
+        addTicks(true);
+
+        for (int i = 1; i < 8; i++) {
+            add(3, i, 0f, i, TABLE_V);
+        }
+        for (int j = 1; j < 4; j++) {
+            add(4, 0f, j, TABLE_U, j);
+        }
+
+        for (int p = 0; p < POCKETS.length; p++) {
+            float pu = POCKETS[p][0];
+            float pv = POCKETS[p][1];
+            int grp = p % 5;
+
+            for (int k = 0; k <= 16; k++) {
+                float u = k * 0.5f;
+                if (Math.hypot(u - pu, 0f - pv) > EPS) {
+                    add(grp, u, 0f, pu, pv);
+                }
+                if (Math.hypot(u - pu, TABLE_V - pv) > EPS) {
+                    add(grp, u, TABLE_V, pu, pv);
+                }
+            }
+            for (int k = 0; k <= 8; k++) {
+                float v = k * 0.5f;
+                if (Math.hypot(0f - pu, v - pv) > EPS) {
+                    add(grp, 0f, v, pu, pv);
+                }
+                if (Math.hypot(TABLE_U - pu, v - pv) > EPS) {
+                    add(grp, TABLE_U, v, pu, pv);
+                }
+            }
+        }
+    }
+
+    private void build(float l, float t, float r, float b) {
+        for (int i = 0; i < GROUPS; i++) lengths[i] = 0;
+        left = l;
+        top = t;
+        width = r - l;
+        height = b - t;
+        landscape = width >= height;
+
+        float pxU = landscape ? width / TABLE_U : height / TABLE_U;
+        float pxV = landscape ? height / TABLE_V : width / TABLE_V;
+        float tick = Math.max(8f, Math.min(width, height) * 0.035f);
+        tickU = tick / pxU;
+        tickV = tick / pxV;
+
+        if (level >= 1 && level <= 4) {
+            buildOneBankProgressive(level);
+        } else if (level == 5) {
+            buildPocketEntryFull();
+        }
+
+        builtLevel = level;
+        oldL = l; oldT = t; oldR = r; oldB = b;
+        applyPaints();
+    }
+
+    public void draw(Canvas canvas, RectF box) {
+        if (canvas == null || box == null || level <= 0 || box.width() <= 10f || box.height() <= 10f) {
+            return;
+        }
+        if (builtLevel != level || box.left != oldL || box.top != oldT || box.right != oldR || box.bottom != oldB) {
+            build(box.left, box.top, box.right, box.bottom);
+        }
+        for (int i = 0; i < GROUPS; i++) {
+            if (lengths[i] > 0) {
+                canvas.drawLines(lines[i], 0, lengths[i], paints[i]);
+            }
+        }
+    }
+}
+
+=== FILE: app\src\main\res\values\strings.xml ===
+<resources>
+    <string name="app_name">Garis bola Ngawi</string>
+</resources>
+
+
+=== FILE: build.gradle ===
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
+
+=== FILE: gradle.properties ===
+android.useAndroidX=true
+org.gradle.jvmargs=-Xmx2048m
+
+=== FILE: settings.gradle ===
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "PoolLineOverlay"
+include ':app'
+
+=== GIT LOG (15 TERAKHIR) ===
+4f42648 Use PNG launcher icon and point AndroidManifest to mipmap ic_launcher
+240d02f Add app_name string resource for Garis bola Ngawi
+60864e9 Set app name to Garis bola Ngawi and update launcher icon
+824c2d6 Allow handle 2 outside table box with smooth drag stability
+e6e10c1 Restore LineOverlayView from ff11270 and commit table_locked in saveMapping
+53e728e Allow bank circle outside table box, smooth touch drag, and persist coordinates
+ff11270 Balance 4-rail 1-bounce lines across STK1-STK4 and keep full STK5 pocket lines
+54db268 Progressive STK1-STK4 1-bounce with connected colors and full STK5 pocket entry lines
+b4d3d2a Persist table and ball coordinates reliably on lock, state change, and service stop
+1e9a0f0 STK1-STK4 1-bounce density levels and STK5 pocket aiming lines
+0996ecd Distinct STK1-STK5 patterns matching references with rainbow color mode
+e40e774 Rebuild STK guide renderer
+ff9b4b3 Add isShowAimLines and setShowAimLines methods in LineOverlayView
+dcb3031 Fix LINE pocket toggle, add AIM button to show only Sticker, simplify Sticker to 5 levels 1-bounce
+e738674 Sticker: 6 level (sampai ~880 garis), opsi warna/tebal/transparansi, LINE ikut matikan garis lubang
+

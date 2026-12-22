@@ -12,7 +12,7 @@ public class LineOverlayView extends View {
     private boolean showBounceLines = true;
     private boolean showAimLines = true;
     public boolean isShowAimLines() { return showAimLines; }
-    public void setShowAimLines(boolean show) { showAimLines = show; invalidate(); }
+    public void setShowAimLines(boolean show) { showAimLines = show; prefs.edit().putBoolean("aim_on", show).apply(); invalidate(); }
     private final StickerRenderer stickerRenderer = new StickerRenderer();
     private boolean isTableLocked = false;
     private final android.graphics.RectF stickerBox = new android.graphics.RectF();
@@ -21,6 +21,7 @@ public class LineOverlayView extends View {
     private float pocketW = 80f, outlineW = 2f, hOffX = 70.7f, hOffY = 70.7f;
     private int lineAlpha = 235, bandAlpha = 60, maxBanks = 2, hue = 150, sat = 100;
     private int baseColor = Color.GREEN;
+    private int outlineRgb = 0x000000;
     private boolean showPockets = true, useHandle = true, drawBand = true;
     private boolean outlineOn = true, showBounceMarks = false;
     private boolean clampBalls = true;
@@ -69,10 +70,16 @@ public class LineOverlayView extends View {
     }
 
     private void applyColor() {
-        hsv[0] = hue;
-        hsv[1] = sat / 100f;
-        hsv[2] = 1f;
-        baseColor = Color.HSVToColor(hsv);
+        if (prefs != null && prefs.contains("line_color")) {
+            baseColor = 0xFF000000 | (prefs.getInt("line_color", 0x00FF88) & 0xFFFFFF);
+        } else {
+            hsv[0] = hue;
+            hsv[1] = sat / 100f;
+            hsv[2] = 1f;
+            baseColor = Color.HSVToColor(hsv);
+        }
+        float lum = (0.299f * Color.red(baseColor) + 0.587f * Color.green(baseColor) + 0.114f * Color.blue(baseColor)) / 255f;
+        outlineRgb = lum < 0.35f ? 0xFFFFFF : 0x000000;
     }
 
     public void loadPrefs() {
@@ -90,6 +97,8 @@ public class LineOverlayView extends View {
         outlineW = prefs.getInt("outline_w", 2);
         showBounceMarks = prefs.getBoolean("show_bounce_marks", false);
         clampBalls = prefs.getBoolean("clamp_balls", true);
+        showBounceLines = prefs.getBoolean("bounce_on", true);
+        showAimLines = prefs.getBoolean("aim_on", true);
         applyClamp();
         float hd = prefs.getInt("handle_dist", 100);
         hOffX = hd * 0.7071f;
@@ -108,6 +117,7 @@ public class LineOverlayView extends View {
         cueX = prefs.getFloat("map_cue_x", 620f);
         cueY = prefs.getFloat("map_cue_y", 600f);
         objX = prefs.getFloat("map_obj_x", 1150f);
+        freeBankObj = prefs.getBoolean("free_bank_obj", false);
         objY = prefs.getFloat("map_obj_y", 520f);
         applyClamp();
     }
@@ -124,6 +134,7 @@ public class LineOverlayView extends View {
                 .putFloat("map_obj_x", objX)
                 .putFloat("map_obj_y", objY)
                 .putBoolean("table_locked", isTableLocked)
+                .putBoolean("free_bank_obj", freeBankObj)
                 .commit();
     }
 
@@ -194,15 +205,19 @@ public class LineOverlayView extends View {
     public int getBaseColor() { return baseColor; }
 
     public void cycleTheme() {
-        hue = (hue + 30) % 361;
-        prefs.edit().putInt("color_hue", hue).putBoolean("table_locked", isTableLocked)
-                .commit();
+        float[] hh = new float[3];
+        Color.colorToHSV(baseColor, hh);
+        if (hh[1] < 0.15f || hh[2] < 0.3f) { hh[0] = hue; hh[1] = 1f; hh[2] = 1f; }
+        hh[0] = (hh[0] + 30f) % 360f;
+        hue = Math.round(hh[0]);
+        sat = Math.round(hh[1] * 100f);
+        prefs.edit().putInt("line_color", Color.HSVToColor(hh) & 0xFFFFFF).putInt("color_hue", hue).putInt("color_sat", sat).apply();
         applyColor();
         invalidate();
     }
 
     public void setHidden(boolean h) { isHidden = h; invalidate(); }
-    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; invalidate(); }
+    public void setBounceLinesEnabled(boolean b) { showBounceLines = b; prefs.edit().putBoolean("bounce_on", b).apply(); invalidate(); }
     public boolean isBounceLinesEnabled() { return showBounceLines; }
     public StickerRenderer getStickerRenderer() { return stickerRenderer; }
     public void setTableLocked(boolean l) { isTableLocked = l; lastMoveId = -1; invalidate(); }
@@ -216,7 +231,7 @@ public class LineOverlayView extends View {
     private void drawOutlinedLine(Canvas c, float x1, float y1, float x2, float y2, Paint core, int coreAlpha, float factor) {
         if (outlineOn && outlineW > 0f) {
             pOutline.setStrokeWidth(core.getStrokeWidth() + outlineW * 2f * factor);
-            pOutline.setColor(Color.argb(Math.min(220, coreAlpha), 0, 0, 0));
+            pOutline.setColor(Color.argb(Math.min(220, coreAlpha), (outlineRgb >> 16) & 255, (outlineRgb >> 8) & 255, outlineRgb & 255));
             c.drawLine(x1, y1, x2, y2, pOutline);
         }
         c.drawLine(x1, y1, x2, y2, core);
@@ -363,7 +378,7 @@ public class LineOverlayView extends View {
             float gy = objY - uy * (r * 2f);
             pGhost.setColor(tc(Math.max(95, lineAlpha / 2)));
             pGhost.setStrokeWidth(Math.max(2f, lineWidth * 0.75f));
-            canvas.drawCircle(gx, gy, r, pGhost);
+            if (showBounceLines) canvas.drawCircle(gx, gy, r, pGhost);
 
             // pusat bola bergerak di kotak meja yang dipersempit sebesar jari-jari.
             // Ban yang sudah terlewati diabaikan, jadi garis pantul bebas keluar kotak putih.
@@ -372,7 +387,7 @@ public class LineOverlayView extends View {
             if (cT > cB) { cT = (minY + maxY) / 2f; cB = cT; }
 
             float cx = objX, cy = objY, rdx = ux, rdy = uy;
-            for (int b = 0; b <= maxBanks; b++) {
+            for (int b = 0; showBounceLines && b <= maxBanks; b++) {
                 float tx = Float.MAX_VALUE, ty = Float.MAX_VALUE;
                 if (rdx > 1e-5f) {
                     float t = (cR - cx) / rdx;
@@ -403,7 +418,7 @@ public class LineOverlayView extends View {
                 boolean hitX = tx <= ty + 0.01f;
                 boolean hitY = ty <= tx + 0.01f;
 
-                if (!showBounceLines && showBounceMarks) {
+                if (showBounceMarks) {
                     float cpx = hitX ? (rdx > 0 ? maxX : minX) : hx;
                     float cpy = hitY ? (rdy > 0 ? maxY : minY) : hy;
                     pMarker.setStyle(Paint.Style.STROKE);

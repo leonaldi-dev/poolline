@@ -35,6 +35,7 @@ public class OverlayService extends Service {
     private static final String ICON_PALETTE = "\uD83C\uDFA8";
     private static final String ICON_EYE = "\uD83D\uDC41";
     private static final String ICON_MOVE = "\u2194";
+    private static final String ICON_CYCLE = "\u21BB";
 
     private WindowManager wm;
     private SharedPreferences prefs;
@@ -44,9 +45,11 @@ public class OverlayService extends Service {
     private LinearLayout controlBar;
     private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnLinesToggle, btnAimToggle, bubble;
     private GradientDrawable bubbleBg;
+    private LinearLayout menuBox, colorRow;
     private WindowManager.LayoutParams menuParams;
 
     private boolean isTableLocked = false;
+    private boolean colorRowOpen = false;
     private int state = ST_MENU;
     private int slop;
 
@@ -61,6 +64,7 @@ public class OverlayService extends Service {
         public void onReceive(Context context, Intent intent) {
             if (overlayView != null) {
                 overlayView.loadPrefs();
+                applyMenuPrefs();
                 overlayView.invalidate();
                 updateBubbleColor();
                 syncHandles();
@@ -139,62 +143,99 @@ public class OverlayService extends Service {
 
         for (int i = 1; i <= 4; i++) addHandle(i);
 
+        colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        colorRow.setGravity(Gravity.CENTER_VERTICAL);
+        colorRow.setPadding(dp(2), dp(4), dp(2), dp(2));
+        colorRow.setVisibility(View.GONE);
+        int[] swatches = {0x000000, 0xFFFFFF, 0xFF3B30, 0xFF9500, 0xFFE600, 0x00FF88, 0x00E5FF, 0x2979FF, 0xB964FF, 0xFF40A0};
+        for (int rgbSw : swatches) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(26), dp(26));
+            sl.setMargins(dp(2), 0, dp(2), 0);
+            colorRow.addView(makeSwatch(rgbSw), sl);
+        }
+        TextView cyc = new TextView(this);
+        cyc.setText(ICON_CYCLE);
+        cyc.setTextColor(Color.WHITE);
+        cyc.setTextSize(14f);
+        cyc.setGravity(Gravity.CENTER);
+        GradientDrawable cg = new GradientDrawable();
+        cg.setShape(GradientDrawable.OVAL);
+        cg.setColor(Color.argb(255, 55, 62, 76));
+        cg.setStroke(dp(2), Color.argb(230, 255, 255, 255));
+        cyc.setBackground(cg);
+        cyc.setOnTouchListener(new DragTouch(() -> { overlayView.cycleTheme(); updateBubbleColor(); }));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(26), dp(26));
+        cl.setMargins(dp(2), 0, dp(2), 0);
+        colorRow.addView(cyc, cl);
+
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
-        controlBar.setBackgroundColor(Color.argb(190, 20, 24, 32));
-        controlBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        controlBar.setGravity(Gravity.CENTER_VERTICAL);
 
         btnHide = makeBtn("H");
         btnLock = makeBtn(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
         btnTheme = makeBtn(ICON_PALETTE);
+        btnAimToggle = makeBtn("AIM");
+        btnLinesToggle = makeBtn("LINE");
+        btnSticker = makeBtn("STK");
         btnEye = makeBtn(ICON_EYE);
+
+        overlayView.getStickerRenderer().setLevel(prefs.getInt("sticker_level", 0));
 
         btnHide.setOnTouchListener(new DragTouch(() -> setState(ST_COMPACT)));
         btnLock.setOnTouchListener(new DragTouch(() -> {
             isTableLocked = !isTableLocked;
             prefs.edit().putBoolean("table_locked", isTableLocked).apply();
-            btnLock.setText(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
             overlayView.setTableLocked(isTableLocked);
-            if (overlayView != null) overlayView.saveMapping();
+            overlayView.saveMapping();
             syncHandles();
+            updateToggleStates();
         }));
-        btnTheme.setOnTouchListener(new DragTouch(() -> { overlayView.cycleTheme(); updateBubbleColor(); }));
-        btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
-        controlBar.setOnTouchListener(new DragTouch(null));
-
-        controlBar.addView(btnHide);
-        controlBar.addView(btnLock);
-        controlBar.addView(btnTheme);
-        controlBar.addView(btnEye);
-
-        btnSticker = makeBtn("STK");
-        overlayView.getStickerRenderer().setLevel(prefs.getInt("sticker_level", 0));
-        updateStickerButton();
+        btnTheme.setOnTouchListener(new DragTouch(() -> {
+            colorRowOpen = !colorRowOpen;
+            colorRow.setVisibility(colorRowOpen ? View.VISIBLE : View.GONE);
+            updateToggleStates();
+            refitMenu();
+        }));
+        btnAimToggle.setOnTouchListener(new DragTouch(() -> {
+            overlayView.setShowAimLines(!overlayView.isShowAimLines());
+            updateToggleStates();
+        }));
+        btnLinesToggle.setOnTouchListener(new DragTouch(() -> {
+            overlayView.setBounceLinesEnabled(!overlayView.isBounceLinesEnabled());
+            updateToggleStates();
+        }));
         btnSticker.setOnTouchListener(new DragTouch(() -> {
             StickerRenderer sr = overlayView.getStickerRenderer();
             sr.cycleLevel();
             prefs.edit().putInt("sticker_level", sr.getLevel()).apply();
-            updateStickerButton();
             overlayView.invalidate();
+            updateToggleStates();
         }));
-        controlBar.addView(btnSticker);
-btnLinesToggle = makeBtn("LINE");
-        btnLinesToggle.setOnTouchListener(new DragTouch(() -> {
-            boolean next = !overlayView.isBounceLinesEnabled();
-            overlayView.setBounceLinesEnabled(next);
-            btnLinesToggle.setAlpha(next ? 1.0f : 0.45f);
-        }));
-        btnAimToggle = makeBtn("AIM");
-        btnAimToggle.setAlpha(1.0f);
-        btnAimToggle.setOnTouchListener(new DragTouch(() -> {
-            boolean next = !overlayView.isShowAimLines();
-            overlayView.setShowAimLines(next);
-            btnAimToggle.setAlpha(next ? 1.0f : 0.45f);
-        }));
-        controlBar.addView(btnAimToggle);
+        btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
 
-        controlBar.addView(btnLinesToggle);
-bubbleBg = new GradientDrawable();
+        addBar(controlBar, btnHide);
+        addBar(controlBar, btnLock);
+        addBar(controlBar, btnTheme);
+        addBar(controlBar, btnAimToggle);
+        addBar(controlBar, btnLinesToggle);
+        addBar(controlBar, btnSticker);
+        addBar(controlBar, btnEye);
+
+        menuBox = new LinearLayout(this);
+        menuBox.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable boxBg = new GradientDrawable();
+        boxBg.setColor(Color.argb(215, 16, 20, 28));
+        boxBg.setCornerRadius(dp(14));
+        boxBg.setStroke(dp(1), Color.argb(70, 255, 255, 255));
+        menuBox.setBackground(boxBg);
+        menuBox.setPadding(dp(4), dp(4), dp(4), dp(4));
+        menuBox.setOnTouchListener(new DragTouch(null));
+        menuBox.addView(controlBar);
+        menuBox.addView(colorRow);
+
+        bubbleBg = new GradientDrawable();
         bubbleBg.setShape(GradientDrawable.OVAL);
         bubbleBg.setStroke(dp(2), Color.argb(220, 255, 255, 255));
 
@@ -211,8 +252,9 @@ bubbleBg = new GradientDrawable();
         updateBubbleColor();
 
         menuRoot = new FrameLayout(this);
-        menuRoot.addView(controlBar);
+        menuRoot.addView(menuBox);
         menuRoot.addView(bubble);
+        applyMenuPrefs();
 
         menuParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -248,15 +290,17 @@ bubbleBg = new GradientDrawable();
         if (bubbleBg == null || overlayView == null) return;
         int c = overlayView.getBaseColor();
         bubbleBg.setColor(Color.argb(220, Color.red(c), Color.green(c), Color.blue(c)));
+        if (bubble != null) bubble.setTextColor((Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) > 150000 ? Color.BLACK : Color.WHITE);
     }
     private void setState(int s) {
         state = s;
         boolean menu = (s == ST_MENU);
         boolean hideLines = (s == ST_ALL_HIDDEN);
-        controlBar.setVisibility(menu ? View.VISIBLE : View.GONE);
+        menuBox.setVisibility(menu ? View.VISIBLE : View.GONE);
         bubble.setVisibility(menu ? View.GONE : View.VISIBLE);
         bubble.setText(hideLines ? ICON_EYE : ICON_MOVE);
         overlayView.setHidden(hideLines);
+        overlayView.saveMapping();
         syncHandles();
         menuRoot.post(() -> {
             clampPos();
@@ -337,6 +381,93 @@ bubbleBg = new GradientDrawable();
         }
     }
 
+    private void setNeutral(TextView b) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(10));
+        g.setColor(Color.argb(150, 55, 62, 76));
+        b.setBackground(g);
+        b.setAlpha(1f);
+    }
+
+    private void setToggle(TextView b, boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(10));
+        if (on) {
+            g.setColor(Color.argb(235, 0, 170, 110));
+            g.setStroke(dp(1), Color.argb(255, 120, 255, 200));
+        } else {
+            g.setColor(Color.argb(150, 55, 62, 76));
+        }
+        b.setBackground(g);
+        b.setAlpha(on ? 1f : 0.6f);
+    }
+
+    private void addBar(LinearLayout bar, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(2), dp(1), dp(2), dp(1));
+        bar.addView(v, lp);
+    }
+
+    private void refitMenu() {
+        if (menuRoot == null) return;
+        menuRoot.post(() -> {
+            clampPos();
+            try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+        });
+    }
+
+    private void updateToggleStates() {
+        if (overlayView == null || btnLock == null || btnSticker == null) return;
+        btnLock.setText(isTableLocked ? ICON_LOCK : ICON_UNLOCK);
+        setToggle(btnLock, isTableLocked);
+        setToggle(btnTheme, colorRowOpen);
+        setToggle(btnAimToggle, overlayView.isShowAimLines());
+        setToggle(btnLinesToggle, overlayView.isBounceLinesEnabled());
+        int lv = overlayView.getStickerRenderer().getLevel();
+        btnSticker.setText(lv > 0 ? "STK" + lv : "STK");
+        setToggle(btnSticker, lv > 0);
+    }
+
+    private void applyMenuPrefs() {
+        if (btnLock == null || colorRow == null) return;
+        btnLock.setVisibility(prefs.getBoolean("btn_lock", true) ? View.VISIBLE : View.GONE);
+        boolean colorOn = prefs.getBoolean("btn_color", true);
+        btnTheme.setVisibility(colorOn ? View.VISIBLE : View.GONE);
+        if (!colorOn && colorRowOpen) {
+            colorRowOpen = false;
+            colorRow.setVisibility(View.GONE);
+        }
+        btnEye.setVisibility(prefs.getBoolean("btn_eye", true) ? View.VISIBLE : View.GONE);
+        btnSticker.setVisibility(prefs.getBoolean("btn_stk", true) ? View.VISIBLE : View.GONE);
+        btnAimToggle.setVisibility(prefs.getBoolean("btn_aim", true) ? View.VISIBLE : View.GONE);
+        btnLinesToggle.setVisibility(prefs.getBoolean("btn_line", true) ? View.VISIBLE : View.GONE);
+        updateToggleStates();
+        refitMenu();
+    }
+
+    private void setLineColor(int rgb) {
+        float[] hh = new float[3];
+        Color.colorToHSV(0xFF000000 | rgb, hh);
+        prefs.edit().putInt("line_color", rgb & 0xFFFFFF)
+                .putInt("color_hue", Math.round(hh[0]))
+                .putInt("color_sat", Math.round(hh[1] * 100f)).apply();
+        overlayView.loadPrefs();
+                applyMenuPrefs();
+        overlayView.invalidate();
+        updateBubbleColor();
+    }
+
+    private TextView makeSwatch(final int rgb) {
+        TextView tv = new TextView(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(0xFF000000 | rgb);
+        g.setStroke(dp(2), Color.argb(230, 255, 255, 255));
+        tv.setBackground(g);
+        tv.setOnTouchListener(new DragTouch(() -> setLineColor(rgb)));
+        return tv;
+    }
+
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -345,9 +476,13 @@ bubbleBg = new GradientDrawable();
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextColor(Color.WHITE);
-        tv.setTextSize(15f);
+        tv.setTextSize(13f);
+        tv.setTypeface(null, android.graphics.Typeface.BOLD);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
+        tv.setMinWidth(dp(42));
+        tv.setMinHeight(dp(40));
+        tv.setPadding(dp(4), dp(2), dp(4), dp(2));
+        setNeutral(tv);
         return tv;
     }
 
