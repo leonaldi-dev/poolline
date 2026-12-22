@@ -111,6 +111,8 @@ public class MainActivity extends AppCompatActivity {
         swAim = addSwitch(g1, "Garis Bidik (AIM)", "aim_on", true);
         swBounce = addSwitch(g1, "Garis Pantul + Lingkaran Arah", "bounce_on", true);
         addSwitch(g1, "Tampilkan Garis 6 Lubang", "show_pockets", true);
+        addSwitch(g1, "Sorot Lubang Terbaik", "best_pocket", true);
+        addSwitch(g1, "HUD Sudut Potong dan Kesulitan", "show_hud", true);
         addSwitch(g1, "Tanda Titik Pantul", "show_bounce_marks", false);
         addSlider(g1, "Jumlah Pantulan (Banks)", "max_banks", 0, 4, 2, " rail");
 
@@ -134,9 +136,11 @@ public class MainActivity extends AppCompatActivity {
         addSlider(g4, "Sensitivitas Geser (x0.1)", "sensitivity", 3, 20, 10, "");
 
         // ===== penggeser =====
-        LinearLayout g5 = card(root, "PENGGESER & MEJA");
-        addSwitch(g5, "Bulatan Penggeser (Anti Ketutup Jempol)", "use_handle", true);
-        addSlider(g5, "Jarak Bulatan Penggeser", "handle_dist", 50, 160, 100, " px");
+        LinearLayout g5 = card(root, "AREA GESER BOLA & MEJA");
+        addChoice(g5, "Bentuk Area Geser", "handle_shape", new String[]{"Kotak", "Lingkaran"}, 0);
+        addSlider(g5, "Transparansi Area Geser", "handle_alpha", 0, 255, 90, "");
+        addSwitch(g5, "Mode Ringan Saat Digeser (glow dan outline sembunyi sementara)", "lite_drag", true);
+        addSlider(g5, "Ukuran Area Geser", "handle_size", 50, 220, 100, " px");
         addSwitch(g5, "Batasi Bola di Dalam Kotak Putih", "clamp_balls", true);
 
         // ===== tombol menu mengambang =====
@@ -150,6 +154,7 @@ public class MainActivity extends AppCompatActivity {
         addSwitch(g6, "LINE (Garis Pantul)", "btn_line", true);
         addSwitch(g6, "STK (Sticker)", "btn_stk", true);
         addSwitch(g6, "Mata (Sembunyikan Semua)", "btn_eye", true);
+        addSwitch(g6, "RST (Reset Meja)", "btn_reset", true);
 
         // ===== sticker =====
         LinearLayout g7 = card(root, "STICKER (PLASTIK BANTU)");

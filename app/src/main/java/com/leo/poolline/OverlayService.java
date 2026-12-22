@@ -14,6 +14,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -46,6 +47,8 @@ public class OverlayService extends Service {
     private TextView btnHide, btnLock, btnTheme, btnEye, btnSticker, btnLinesToggle, btnAimToggle, bubble;
     private GradientDrawable bubbleBg;
     private LinearLayout menuBox, colorRow;
+    private TextView btnReset;
+    private long resetArmedUntil = 0L;
     private WindowManager.LayoutParams menuParams;
 
     private boolean isTableLocked = false;
@@ -77,6 +80,7 @@ public class OverlayService extends Service {
         private float downRawX, downRawY;
         private int startX, startY;
         private boolean dragging;
+        private long lastMenuUpd;
 
         DragTouch(Runnable onTap) { this.onTap = onTap; }
 
@@ -98,16 +102,19 @@ public class OverlayService extends Service {
                     menuParams.x = startX + (int) dx;
                     menuParams.y = startY + (int) dy;
                     clampPos();
-            if (overlayView != null && overlayView.getWidth() > 0 && overlayView.getHeight() > 0) { overlayView.clampToViewport(overlayView.getWidth(), overlayView.getHeight()); syncHandles(); }
-                    try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+                    long nowT = ev.getEventTime();
+                    if (nowT - lastMenuUpd >= 12L) {
+                        lastMenuUpd = nowT;
+                        try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {}
+                    }
                     return true;
                 }
                 case MotionEvent.ACTION_UP:
-                    if (dragging) savePos();
+                    if (dragging) { try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {} savePos(); }
                     else if (onTap != null) onTap.run();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    if (dragging) savePos();
+                    if (dragging) { try { wm.updateViewLayout(menuRoot, menuParams); } catch (Exception ignored) {} savePos(); }
                     return true;
                 default:
                     return true;
@@ -180,6 +187,7 @@ public class OverlayService extends Service {
         btnLinesToggle = makeBtn("LINE");
         btnSticker = makeBtn("STK");
         btnEye = makeBtn(ICON_EYE);
+        btnReset = makeBtn("RST");
 
         overlayView.getStickerRenderer().setLevel(prefs.getInt("sticker_level", 0));
 
@@ -214,9 +222,27 @@ public class OverlayService extends Service {
             updateToggleStates();
         }));
         btnEye.setOnTouchListener(new DragTouch(() -> setState(ST_ALL_HIDDEN)));
+        btnReset.setOnTouchListener(new DragTouch(() -> {
+            long nowR = SystemClock.uptimeMillis();
+            if (nowR < resetArmedUntil) {
+                resetArmedUntil = 0L;
+                btnReset.setText("RST");
+                isTableLocked = false;
+                prefs.edit().putBoolean("table_locked", false).apply();
+                overlayView.setTableLocked(false);
+                overlayView.resetTable(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels);
+                syncHandles();
+                updateToggleStates();
+            } else {
+                resetArmedUntil = nowR + 2500L;
+                btnReset.setText("OK?");
+                btnReset.postDelayed(() -> { if (SystemClock.uptimeMillis() >= resetArmedUntil) btnReset.setText("RST"); }, 2600L);
+            }
+        }));
 
         addBar(controlBar, btnHide);
         addBar(controlBar, btnLock);
+        addBar(controlBar, btnReset);
         addBar(controlBar, btnTheme);
         addBar(controlBar, btnAimToggle);
         addBar(controlBar, btnLinesToggle);
@@ -343,6 +369,7 @@ public class OverlayService extends Service {
                 downY = ev.getRawY();
                 lastX[id] = downX;
                 lastY[id] = downY;
+                overlayView.setDragging(true);
                 sx[id] = overlayView.px(id);
                 sy[id] = overlayView.py(id);
             } else if (a == MotionEvent.ACTION_MOVE) {
@@ -358,6 +385,7 @@ public class OverlayService extends Service {
                 float ny = sy[id] + (ry - downY) * s;
                 overlayView.moveTo(id, nx, ny);
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                overlayView.setDragging(false);
                 syncHandles();
                 overlayView.saveMapping();
             }
@@ -372,8 +400,11 @@ public class OverlayService extends Service {
             boolean show = state != ST_ALL_HIDDEN && (id <= 2 || !isTableLocked);
             hv[id].setVisibility(show ? View.VISIBLE : View.GONE);
             if (show) {
-                hp[id].x = (int) (overlayView.px(id) - HS / 2f);
-                hp[id].y = (int) (overlayView.py(id) - HS / 2f);
+                int hsz = id <= 2 ? overlayView.getHandleSize() : HS;
+                hp[id].width = hsz;
+                hp[id].height = hsz;
+                hp[id].x = (int) (overlayView.px(id) - hsz / 2f);
+                hp[id].y = (int) (overlayView.py(id) - hsz / 2f);
                 try {
                     wm.updateViewLayout(hv[id], hp[id]);
                 } catch (Exception ignored) {}
@@ -438,6 +469,7 @@ public class OverlayService extends Service {
             colorRow.setVisibility(View.GONE);
         }
         btnEye.setVisibility(prefs.getBoolean("btn_eye", true) ? View.VISIBLE : View.GONE);
+        btnReset.setVisibility(prefs.getBoolean("btn_reset", true) ? View.VISIBLE : View.GONE);
         btnSticker.setVisibility(prefs.getBoolean("btn_stk", true) ? View.VISIBLE : View.GONE);
         btnAimToggle.setVisibility(prefs.getBoolean("btn_aim", true) ? View.VISIBLE : View.GONE);
         btnLinesToggle.setVisibility(prefs.getBoolean("btn_line", true) ? View.VISIBLE : View.GONE);
@@ -508,13 +540,13 @@ public class OverlayService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
-        try { if (overlayView != null) overlayView.saveMapping(); } catch (Exception ignored) {}
+        try { if (overlayView != null) overlayView.saveMappingNow(); } catch (Exception ignored) {}
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
-        try { if (overlayView != null) overlayView.saveMapping(); } catch (Exception ignored) {}
+        try { if (overlayView != null) overlayView.saveMappingNow(); } catch (Exception ignored) {}
         try { unregisterReceiver(reloadReceiver); } catch (Exception ignored) {}
         for (View h : hv) if (h != null) try { wm.removeView(h); } catch (Exception ignored) {}
         try { if (overlayView != null && wm != null) wm.removeView(overlayView); } catch (Exception ignored) {}
